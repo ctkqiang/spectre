@@ -23,6 +23,7 @@ module Spectre
       def stats = repository.stats
       def search(query, limit: 25) = repository.search(query, limit: limit)
       def technique(id) = repository.technique(id)
+      def group(id) = repository.group(id)
       def techniques_for_group(group_id) = repository.techniques_for_group(group_id)
       def groups_for_technique(technique_id) = repository.groups_for_technique(technique_id)
 

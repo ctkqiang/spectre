@@ -89,10 +89,12 @@ module Spectre
         id = argv.shift
         error!("usage: spectre attack group <group-id>") unless id
 
-        techniques = workspace.attack.techniques_for_group(id)
-        error!("group #{id.inspect} not found in the local cache") if techniques.empty?
+        g = workspace.attack.group(id)
+        error!("group #{id.inspect} not found in the local cache") unless g
 
-        say("  #{id} techniques (#{techniques.size})")
+        techniques = workspace.attack.techniques_for_group(g["id"])
+        say("  #{g['name']} (#{g['id']})")
+        say("  techniques (#{techniques.size})")
         techniques.each do |t|
           say(format("    %-12s %s", short_id(t["id"]), t["name"]))
         end

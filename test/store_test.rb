@@ -113,14 +113,23 @@ class StoreTest < Minitest::Test
         groups: [{ id: "intrusion-set--1", name: "APT-X", aliases: "BadGuy",
                    description: "d", url: "u" }],
         links: [{ technique_id: "attack-pattern--1", group_id: "intrusion-set--1" }],
-        refs: [{ object_id: "attack-pattern--1", source: "mitre-attack",
-                 external_id: "T1566", url: "https://attack.mitre.org/techniques/T1566" }]
+        refs: [
+          { object_id: "attack-pattern--1", source: "mitre-attack",
+            external_id: "T1566", url: "https://attack.mitre.org/techniques/T1566" },
+          { object_id: "intrusion-set--1", source: "mitre-attack",
+            external_id: "G0001", url: "https://attack.mitre.org/groups/G0001" }
+        ]
       )
 
       assert_equal 1, ws.attack.stats[:techniques]
       found = ws.attack.search("phish")[:techniques]
       assert_equal "Phishing", found.first["name"]
       assert_equal "Phishing", ws.attack.technique("T1566")["name"]
+      assert_equal "Phishing", ws.attack.technique("Phish")["name"]
+      assert_equal "APT-X", ws.attack.group("G0001")["name"]
+      assert_equal "APT-X", ws.attack.group("intrusion-set--1")["name"]
+      assert_equal "APT-X", ws.attack.group("APT-X")["name"]
+      assert_nil ws.attack.group("G9999")
       assert_equal 1, ws.attack.techniques_for_group("intrusion-set--1").size
       ws.close
     end

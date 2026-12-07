@@ -78,13 +78,39 @@ module Spectre
 
       # Accepts a STIX id, a Txxxx / Gxxxx external id, or a name fragment.
       def technique(id)
-        @db.first_row("SELECT * FROM attack_techniques WHERE id = ?", [id]) ||
-          @db.first_row(<<~SQL, [id, id])
-            SELECT t.* FROM attack_techniques t
-            JOIN attack_external_refs r ON r.object_id = t.id
-            WHERE r.external_id = ? OR t.name LIKE ?
-            LIMIT 1
-          SQL
+        found = @db.first_row("SELECT * FROM attack_techniques WHERE id = ?", [id])
+        return found if found
+
+        found = @db.first_row(<<~SQL, [id])
+          SELECT t.* FROM attack_techniques t
+          JOIN attack_external_refs r ON r.object_id = t.id
+          WHERE r.external_id = ?
+          LIMIT 1
+        SQL
+        return found if found
+
+        @db.first_row("SELECT * FROM attack_techniques WHERE name LIKE ? LIMIT 1",
+                      ["%#{id}%"])
+      end
+
+      # Same resolution rules as #technique, for intrusion sets.
+      def group(id)
+        found = @db.first_row("SELECT * FROM attack_groups WHERE id = ?", [id])
+        return found if found
+
+        found = @db.first_row(<<~SQL, [id])
+          SELECT g.* FROM attack_groups g
+          JOIN attack_external_refs r ON r.object_id = g.id
+          WHERE r.external_id = ?
+          LIMIT 1
+        SQL
+        return found if found
+
+        @db.first_row(<<~SQL, ["%#{id}%", "%#{id}%"])
+          SELECT * FROM attack_groups
+          WHERE name LIKE ? OR aliases LIKE ?
+          LIMIT 1
+        SQL
       end
 
       def techniques_for_group(group_id)
