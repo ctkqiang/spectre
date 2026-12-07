@@ -197,7 +197,7 @@ lib/spectre
 ├── commands/             sync · triage · db · geo · attack · sources
 ├── sources/              one class per keyless feed + STIX parser + registry
 ├── store/                SQLite schema, repositories, prepared-statement cache
-├── services/             HttpClient (offline guard) · DNS/RDAP/ASN · GeoIp
+├── services/             HttpClient (offline guard) · DNS/RDAP/ASN · GeoIp · ATT&CK facade
 ├── triage/               Engine (pipeline) + Scorer (verdicts)
 ├── report/               TextReport (ANSI) · JsonReport (machine readable)
 └── models/               Indicator · Finding · GeoRecord · TriageResult · Verdict

@@ -11,6 +11,10 @@
 
 ### Changed
 
+- Merged the stray `lib/spectre/service/` directory into `lib/spectre/services/`:
+  `MITREEnterpriseAttack` now lives with the other service objects as
+  `Spectre::Services::MITREEnterpriseAttack` (alias `Spectre::Services::MITRE`),
+  and the legacy require shim is gone.
 - README rewritten in the capybara house style (badge strip, blockquoted
   overview with ASCII diagram, intended-use boundary, categorized docs
   index, bilingual about) with the triage example refreshed to the new

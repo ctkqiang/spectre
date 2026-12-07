@@ -1,7 +1,38 @@
 # frozen_string_literal: true
 
-# Legacy duplicate of lib/spectre/service/mitre_enterprise_attack.rb.
-# Kept so `require "spectre/services/mitre_enterprise_attack"` keeps working;
-# the implementation (Spectre::Service::MITREEnterpriseAttack) lives next to
-# the other service objects in ../service/.
-require_relative "../service/mitre_enterprise_attack"
+module Spectre
+  module Services
+    # Facade over the locally cached MITRE ATT&CK Enterprise knowledge base.
+    #
+    # The ingestion lives in Spectre::Sources::MITREAttack and the storage in
+    # Spectre::Store::AttackRepository; this class is the thin, queryable
+    # surface commands call into.
+    class MITREEnterpriseAttack
+      attr_reader :repository
+
+      def initialize(repository)
+        @repository = repository
+      end
+
+      # Build the facade directly on top of an open workspace.
+      def self.open(config = Config.new)
+        workspace = Store::Workspace.new(config).open
+        new(workspace.attack)
+      end
+
+      def stats = repository.stats
+      def search(query, limit: 25) = repository.search(query, limit: limit)
+      def technique(id) = repository.technique(id)
+      def group(id) = repository.group(id)
+      def techniques_for_group(group_id) = repository.techniques_for_group(group_id)
+      def groups_for_technique(technique_id) = repository.groups_for_technique(technique_id)
+
+      def loaded?
+        stats[:techniques].positive?
+      end
+    end
+
+    # Short alias for the facade.
+    MITRE = MITREEnterpriseAttack
+  end
+end

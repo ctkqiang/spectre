@@ -44,7 +44,7 @@ require_relative "spectre/commands/geo"
 require_relative "spectre/commands/attack"
 require_relative "spectre/commands/sources"
 
-require_relative "spectre/service/mitre_enterprise_attack"
+require_relative "spectre/services/mitre_enterprise_attack"
 
 require_relative "spectre/application"
 

@@ -12,9 +12,9 @@ class TestSpectre < Minitest::Test
   end
 
   def test_mitre_service_facade_is_loadable
-    service = Spectre::Service::MITREEnterpriseAttack
+    service = Spectre::Services::MITREEnterpriseAttack
     assert_includes service.instance_methods, :search
     assert_includes service.instance_methods, :stats
-    assert_includes Spectre::Service.constants, :MITRE
+    assert_includes Spectre::Services.constants, :MITRE
   end
 end
