@@ -25,18 +25,22 @@ module Spectre
       private
 
       def status
-        say("  geolocation is disk-only: no query ever leaves this machine")
+        say("")
+        say("  #{rule('Geolocation (disk-only)')}")
+        say("  #{painter.call('no query ever leaves this machine', :bright_black)}")
+        say("")
         TYPES.each do |type, path_for|
           path = path_for.call(config)
           if File.file?(path)
-            say(format("  %-5s OK   %s (%.1f KiB)", type, path, File.size(path) / 1024.0))
+            size = format("%.1f KiB", File.size(path) / 1024.0)
+            say("    #{painter.call(UI::OK, :green)} #{type.to_s.ljust(5)} #{size.rjust(11)}  #{path}")
           else
-            say(format("  %-5s MISSING %s", type, path))
+            say("    #{painter.call(UI::FAIL, :red)} #{type.to_s.ljust(5)} #{"MISSING".rjust(11)}  #{path}")
           end
         end
         say("")
-        say("  obtain GeoLite2 files from your MaxMind account (key required) or any")
-        say("  mirror, then: spectre geo import <file.mmdb> --type city")
+        say("    #{painter.call(UI::ARROW, :cyan)} obtain GeoLite2 from your MaxMind account or any")
+        say("      mirror, then: spectre geo import <file.mmdb> --type city")
         0
       end
 

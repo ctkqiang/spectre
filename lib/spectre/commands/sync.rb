@@ -31,7 +31,9 @@ module Spectre
         keys = resolve_sources
         sources = keys.map { |k| ::Spectre::Sources::Registry.build(k) }
 
-        say("Syncing #{sources.size} source(s) into #{config.db_path}")
+        say("")
+        say("  #{rule("Syncing #{sources.size} source(s)")}")
+        say("  #{painter.call(config.db_path, :bright_black)}")
         say("")
 
         results = sources.map { |source| sync_one(source) }
@@ -101,13 +103,14 @@ module Spectre
                                    last_modified: @force ? nil : feed.last_modified)
 
         if response.not_modified
-          say(format("  = %-16s unchanged (304)", source.key))
+          say(sync_line(UI::SKIP, :bright_black, source.key, "unchanged (304)"))
           return { key: source.key, status: "not_modified", count: feed.last_count }
         end
 
         if source.kind == :stix
           stats = ingest_kb(source, response)
-          say(format("  + %-16s %d techniques, %d groups", source.key, stats[:techniques], stats[:groups]))
+          say(sync_line(UI::OK, :green, source.key,
+                        "#{stats[:techniques]} techniques, #{stats[:groups]} groups"))
           return { key: source.key, status: "ok", count: stats[:techniques] }
         end
 
@@ -119,7 +122,7 @@ module Spectre
           # copy is never wiped by a bad upstream response.
           message = "parsed 0 indicators — possible block page or format change"
           workspace.feeds.record_failure(source.key, message)
-          say(format("  ! %-16s FAILED: %s", source.key, message))
+          say(sync_line(UI::FAIL, :red, source.key, "FAILED: #{message}"))
           return { key: source.key, status: "error", error: message }
         end
 
@@ -127,12 +130,16 @@ module Spectre
         workspace.feeds.record_success(source.key, count: count,
                                                    etag: response.etag,
                                                    last_modified: response.last_modified)
-        say(format("  + %-16s %6d indicators", source.key, count))
+        say(sync_line(UI::OK, :green, source.key, "#{count} indicators"))
         { key: source.key, status: "ok", count: count }
       rescue Spectre::Error => e
         workspace.feeds.record_failure(source.key, e.message)
-        say(format("  ! %-16s FAILED: %s", source.key, e.message))
+        say(sync_line(UI::FAIL, :red, source.key, "FAILED: #{e.message}"))
         { key: source.key, status: "error", error: e.message }
+      end
+
+      def sync_line(glyph, color, key, detail)
+        "  #{painter.call(glyph, color)} #{painter.call(key.ljust(16), :bold)} #{detail}"
       end
 
       def ingest_kb(source, response)
@@ -153,16 +160,24 @@ module Spectre
         ok = results.count { |r| r[:status] == "ok" }
         skipped = results.count { |r| r[:status] == "not_modified" }
         failed = results.count { |r| r[:status] == "error" }
+
         say("")
-        say(format("  done: %d updated, %d unchanged, %d failed", ok, skipped, failed))
-        say("  cache: #{config.db_path}")
+        say("  #{rule('Summary')}")
+        parts = [
+          painter.call("#{ok} updated", failed.zero? ? :green : :yellow),
+          painter.call("#{skipped} unchanged", :bright_black),
+          painter.call("#{failed} failed", failed.zero? ? :bright_black : :red)
+        ]
+        say("  #{parts.join(painter.call(' · ', :bright_black))}")
+        say("  #{painter.call('cache', :bright_black)} #{config.db_path}")
       end
 
       def print_source_list
-        say(format("  %-18s %-8s %-6s %s", "KEY", "KIND", "WEIGHT", "URL"))
-        ::Spectre::Sources::Registry.all.each do |source|
-          say(format("  %-18s %-8s %-6d %s", source.key, source.kind, source.weight, source.url))
+        headers = %w[KEY KIND WEIGHT URL]
+        rows = ::Spectre::Sources::Registry.all.map do |source|
+          [source.key, source.kind.to_s, source.weight.to_s, source.url]
         end
+        UI.table(headers, rows, painter: painter).each { |line| say("  #{line}") }
       end
     end
   end

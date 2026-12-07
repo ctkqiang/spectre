@@ -32,6 +32,7 @@ require_relative "spectre/sources/registry"
 require_relative "spectre/triage/scorer"
 require_relative "spectre/triage/engine"
 
+require_relative "spectre/ui"
 require_relative "spectre/report/text_report"
 require_relative "spectre/report/json_report"
 

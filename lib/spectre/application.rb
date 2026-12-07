@@ -36,6 +36,7 @@ module Spectre
 
         Offline by default: `spectre triage <ip>` never opens a socket.
         Pass --live to allow RDAP / reverse DNS / Team Cymru lookups.
+        Colour honours NO_COLOR, dumb terminals and --no-color.
       BANNER
 
       attr_reader :argv, :stdout, :stderr

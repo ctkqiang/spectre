@@ -1,5 +1,21 @@
 ## [Unreleased]
 
+### Added
+
+- Modern static-TUI output (`Spectre::UI`): rounded header panels,
+  rule-titled sections, verdict pills, score bars, Unicode-aligned tables
+  and status glyphs (`✓ ✗ ○ ⚠ ● ▸ →`) across `triage`, `sync`, `sources`,
+  `db`, `geo` and `attack`. Pure ANSI — no alternate screen, no cursor
+  movement — so output stays pipeable, redirectable and testable. Colour
+  auto-disables for pipes, `NO_COLOR`, `TERM=dumb` and `--no-color`.
+
+### Changed
+
+- README rewritten in the capybara house style (badge strip, blockquoted
+  overview with ASCII diagram, intended-use boundary, categorized docs
+  index, bilingual about) with the triage example refreshed to the new
+  output.
+
 ## [0.1.0] - 2026-12-07
 
 Initial release — offline-first incident response OSINT triage CLI.

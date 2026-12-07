@@ -32,6 +32,17 @@ module Spectre
         stdout.puts(message)
       end
 
+      # Colour painter bound to this command's stdout (auto-off for pipes,
+      # NO_COLOR and dumb terminals — see Spectre::UI).
+      def painter
+        @painter ||= UI.painter(stdout)
+      end
+
+      # `── Title ─────` section rule sized to the terminal.
+      def rule(title)
+        UI.rule(title, width: UI.width(stdout) - 2, painter: painter)
+      end
+
       def warn(message)
         stderr.puts("spectre: #{message}")
       end

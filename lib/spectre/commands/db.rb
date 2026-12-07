@@ -24,31 +24,50 @@ module Spectre
 
       def stats
         s = workspace.stats
-        say("  database   : #{s[:db_path]}")
-        say("  schema v   : #{s[:schema_version]}")
-        say("  feeds      : #{s[:feeds]}")
-        say("  indicators : #{s[:indicators]}")
-        say("  hits       : #{s[:hits]}")
-        say("  enrichment : #{s[:enrichment]} cached IP(s)")
-        say("  ATT&CK     : #{s[:attack_techniques]} techniques / #{s[:attack_groups]} groups")
         size = File.file?(config.db_path) ? File.size(config.db_path) : 0
-        say("  size       : #{format('%.1f', size / 1024.0)} KiB")
+
+        rows = [
+          ["path", config.db_path],
+          ["schema", "v#{s[:schema_version]}"],
+          ["feeds", s[:feeds].to_s],
+          ["indicators", format_number(s[:indicators])],
+          ["hits", format_number(s[:hits])],
+          ["enrichment", "#{s[:enrichment]} cached IP(s)"],
+          ["att&ck", "#{s[:attack_techniques]} techniques / #{s[:attack_groups]} groups"],
+          ["size", human_size(size)]
+        ]
+
+        say("")
+        say("  #{rule('Local cache')}")
+        say("")
+        UI.kv(rows, painter: painter).each { |line| say("    #{line}") }
+        say("")
         0
       end
 
       def feeds
         rows = workspace.feeds.all
         if rows.empty?
-          say("  no feeds synced yet (run `spectre sync`)")
-          return
+          say("  #{painter.call(UI::WARN, :yellow)} no feeds synced yet (run `spectre sync`)")
+          return 0
         end
 
-        say(format("  %-16s %-10s %-8s %-20s %s", "SOURCE", "STATUS", "COUNT", "LAST SYNC", "ERROR"))
-        rows.each do |f|
-          say(format("  %-16s %-10s %-8d %-20s %s",
-                     f.source_key, f.last_status || "-", f.last_count,
-                     f.last_sync_at || "-", f.last_error || "-"))
+        say("")
+        say("  #{rule('Feed status')}")
+        say("")
+        table_rows = rows.map do |f|
+          status = case f.last_status
+                   when "ok"    then painter.call(UI::OK, :green)
+                   when "error" then painter.call(UI::FAIL, :red)
+                   else painter.call(f.last_status || "-", :bright_black)
+                   end
+          [f.source_key, status, format_number(f.last_count),
+           f.last_sync_at || "-", f.last_error || "-"]
         end
+        UI.table(["SOURCE", "STATUS", "COUNT", "LAST SYNC", "ERROR"], table_rows,
+                 painter: painter,
+                 aligns: %i[left left right left left]).each { |line| say("  #{line}") }
+        say("")
         0
       end
 
@@ -62,8 +81,23 @@ module Spectre
         FileUtils.rm_f(config.db_path)
         FileUtils.rm_f("#{config.db_path}-wal")
         FileUtils.rm_f("#{config.db_path}-shm")
-        say("  removed #{config.db_path}")
+        say("  #{painter.call(UI::OK, :green)} removed #{config.db_path}")
         0
+      end
+
+      def format_number(n)
+        n.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\1,').reverse
+      end
+
+      def human_size(bytes)
+        units = %w[B KiB MiB GiB]
+        value = bytes.to_f
+        unit = units.shift
+        while value >= 1024 && units.any?
+          value /= 1024
+          unit = units.shift
+        end
+        unit == "B" ? "#{value.to_i} #{unit}" : format("%.1f #{unit}", value)
       end
     end
   end

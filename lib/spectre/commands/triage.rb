@@ -78,7 +78,9 @@ module Spectre
         if @format == "json"
           Report::JsonReport.new
         else
-          Report::TextReport.new(color: !@no_color && $stdout.tty?)
+          # nil colour = auto-detect against the command's own stdout
+          # (tty + NO_COLOR + TERM=dumb); --no-color forces it off.
+          Report::TextReport.new(color: @no_color ? false : nil, io: stdout)
         end
       end
 

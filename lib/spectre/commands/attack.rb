@@ -25,14 +25,22 @@ module Spectre
       def stats
         s = workspace.attack.stats
         if s[:techniques].zero?
-          say("  ATT&CK knowledge base is empty — run `spectre sync --source mitre_attack`")
+          say("  #{painter.call(UI::WARN, :yellow)} ATT&CK knowledge base is empty")
+          say("    #{painter.call(UI::ARROW, :cyan)} run `spectre sync --source mitre_attack`")
           return 0
         end
 
-        say("  techniques : #{s[:techniques]}")
-        say("  groups     : #{s[:groups]}")
-        say("  mappings   : #{s[:mappings]}")
-        say("  references : #{s[:references]}")
+        rows = [
+          ["techniques", format_number(s[:techniques])],
+          ["groups", format_number(s[:groups])],
+          ["mappings", format_number(s[:mappings])],
+          ["references", format_number(s[:references])]
+        ]
+        say("")
+        say("  #{rule('MITRE ATT&CK')}")
+        say("")
+        UI.kv(rows, painter: painter).each { |line| say("    #{line}") }
+        say("")
         0
       end
 
@@ -42,24 +50,30 @@ module Spectre
 
         result = workspace.attack.search(query)
         if result[:techniques].empty? && result[:groups].empty?
-          say("  no match for #{query.inspect}")
+          say("  #{painter.call(UI::RING, :bright_black)} no match for #{painter.call(query.inspect, :bold)}")
           return 0
         end
 
         unless result[:techniques].empty?
-          say("  Techniques")
+          say("")
+          say("  #{rule("Techniques (#{result[:techniques].size})")}")
+          say("")
           result[:techniques].each do |t|
-            cves = t["cves"] && !t["cves"].empty? ? " [#{t['cves']}]" : ""
-            say(format("    %-12s %-45s (%s)%s", short_id(t["id"]), t["name"], t["tactic"] || "-", cves))
+            cves = t["cves"] && !t["cves"].empty? ? painter.call(" [#{t['cves']}]", :red) : ""
+            say("    #{painter.call(short_id(t['id']), :bright_black)}  " \
+                "#{t['name']}  #{painter.call("(#{t['tactic'] || '-'})", :cyan)}#{cves}")
           end
         end
 
         unless result[:groups].empty?
-          say("  Groups")
+          say("")
+          say("  #{rule("Groups (#{result[:groups].size})")}")
+          say("")
           result[:groups].each do |g|
-            say(format("    %-12s %s", short_id(g["id"]), g["name"]))
+            say("    #{painter.call(short_id(g['id']), :bright_black)}  #{g['name']}")
           end
         end
+        say("")
         0
       end
 
@@ -70,18 +84,27 @@ module Spectre
         t = workspace.attack.technique(id)
         error!("technique #{id.inspect} not found in the local cache") unless t
 
-        say("  id          : #{t['id']}")
-        say("  name        : #{t['name']}")
-        say("  tactic      : #{t['tactic']}")
-        say("  platform    : #{t['platform']}")
-        say("  subtechnique: #{t['is_subtechnique'] == 1}")
-        say("  url         : #{t['url']}")
+        rows = [
+          ["id", t["id"]],
+          ["name", t["name"]],
+          ["tactic", t["tactic"]],
+          ["platform", t["platform"]],
+          ["subtechnique", (t["is_subtechnique"] == 1).to_s],
+          ["url", t["url"]]
+        ]
         groups = workspace.attack.groups_for_technique(t["id"])
-        unless groups.empty?
-          say("  used by     : #{groups.map { |g| g['name'] }.join(', ')}")
+        rows << ["used by", groups.map { |g| g["name"] }.join(", ")] unless groups.empty?
+
+        say("")
+        say("  #{rule(t["name"].to_s)}")
+        say("")
+        UI.kv(rows, painter: painter).each { |line| say("    #{line}") }
+        description = t["description"].to_s.strip
+        unless description.empty?
+          say("")
+          say(wrap(description, 68))
         end
         say("")
-        say(wrap(t["description"].to_s, 66))
         0
       end
 
@@ -93,11 +116,15 @@ module Spectre
         error!("group #{id.inspect} not found in the local cache") unless g
 
         techniques = workspace.attack.techniques_for_group(g["id"])
-        say("  #{g['name']} (#{g['id']})")
-        say("  techniques (#{techniques.size})")
+        say("")
+        say("  #{rule(g['name'].to_s)}")
+        say("    #{painter.call(g['id'], :bright_black)}")
+        say("")
+        say("    #{painter.call("techniques (#{techniques.size})", :bold)}")
         techniques.each do |t|
-          say(format("    %-12s %s", short_id(t["id"]), t["name"]))
+          say("      #{painter.call(short_id(t['id']), :bright_black)}  #{t['name']}")
         end
+        say("")
         0
       end
 
@@ -105,8 +132,12 @@ module Spectre
         id.to_s.split("--").last.to_s[0, 12]
       end
 
+      def format_number(n)
+        n.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\1,').reverse
+      end
+
       def wrap(text, width)
-        text.gsub(/\s+/, " ").scan(/.{1,#{width}}(?:\s|$)/).map { |l| "  #{l.strip}" }.join("\n")
+        text.gsub(/\s+/, " ").scan(/.{1,#{width}}(?:\s|$)/).map { |l| "    #{l.strip}" }.join("\n")
       end
     end
   end

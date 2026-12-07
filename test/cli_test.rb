@@ -84,7 +84,8 @@ class CliTest < Minitest::Test
 
       status, out, = run_cli(["--data-dir", dir, "db", "stats"])
       assert_equal 0, status
-      assert_includes out, "indicators : 0"
+      assert_includes out, "Local cache"
+      assert_match(/indicators\s+0/, out)
     end
   end
 
