@@ -15,6 +15,7 @@ module Spectre
       def initialize(path)
         @path = path
         @connection = nil
+        @statements = {}
       end
 
       def open
@@ -35,6 +36,8 @@ module Spectre
       end
 
       def close
+        @statements.each_value(&:close) rescue nil
+        @statements.clear
         @connection&.close
         @connection = nil
         self
@@ -42,7 +45,12 @@ module Spectre
 
       def rows(sql, binds = [])
         open
-        @connection.execute(sql, binds)
+        stmt = statement_for(sql)
+        # NOTE: never ResultSet#close here — in sqlite3 2.x that closes the
+        # statement itself. #execute resets it, so it stays reusable.
+        (binds.empty? ? stmt.execute : stmt.execute(*binds)).to_a
+      rescue SQLite3::Exception => e
+        raise StoreError, "query failed: #{e.message}"
       end
 
       def first_row(sql, binds = [])
@@ -105,6 +113,15 @@ module Spectre
 
         Schema.new(self).apply_v1
         run("INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)", [SCHEMA_VERSION])
+      end
+
+      private
+
+      # Prepared-statement cache: the triage hot path runs the same handful of
+      # SELECTs thousands of times, and re-preparing each one dominates the
+      # latency. Only read statements are cached; writes go through #run.
+      def statement_for(sql)
+        @statements[sql] ||= @connection.prepare(sql)
       end
     end
   end

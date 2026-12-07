@@ -16,7 +16,7 @@ module Spectre
         say("  sync all indicator feeds: spectre sync --all")
         0
       ensure
-        workspace.close
+        @workspace&.close
       end
     end
   end

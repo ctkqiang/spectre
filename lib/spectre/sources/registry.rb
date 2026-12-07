@@ -4,7 +4,8 @@ module Spectre
   module Sources
     # All available keyless sources, indexed by their stable key.
     class Registry
-      class UnknownSource < Spectre::Error; end
+      # Unknown source keys are a usage mistake, not a runtime failure.
+      class UnknownSource < Spectre::UsageError; end
 
       def self.all
         @all ||= [

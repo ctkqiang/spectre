@@ -17,7 +17,7 @@ module Spectre
           error!("unknown db action #{action.inspect} (stats|feeds|reset|path)")
         end
       ensure
-        workspace.close
+        @workspace&.close
       end
 
       private
@@ -58,7 +58,7 @@ module Spectre
           error!("refusing to wipe #{config.db_path} without --yes")
         end
 
-        workspace.close
+        @workspace&.close
         FileUtils.rm_f(config.db_path)
         FileUtils.rm_f("#{config.db_path}-wal")
         FileUtils.rm_f("#{config.db_path}-shm")

@@ -17,7 +17,7 @@ module Spectre
           error!("unknown attack action #{action.inspect} (stats|search|show|group)")
         end
       ensure
-        workspace.close
+        @workspace&.close
       end
 
       private

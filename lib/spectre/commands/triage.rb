@@ -32,7 +32,7 @@ module Spectre
       rescue InvalidIndicator => e
         error!(e.message)
       ensure
-        workspace.close
+        @workspace&.close
       end
 
       private

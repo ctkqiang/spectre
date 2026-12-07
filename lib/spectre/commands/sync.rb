@@ -13,6 +13,13 @@ module Spectre
       DEFAULT_SOURCES = %w[feodo et_compromised cins blocklist_de spamhaus_drop
                            spamhaus_dropv6 tor_exit ipsum firehol_level1].freeze
 
+      # +http+ exists so tests (and embedders) can inject a stub transport;
+      # production runs always build a real HttpClient.
+      def initialize(http: nil, **kwargs)
+        super(**kwargs)
+        @http = http
+      end
+
       def run(argv)
         parse_options(argv)
 
@@ -35,10 +42,17 @@ module Spectre
 
         0
       ensure
-        workspace.close
+        @workspace&.close
       end
 
       private
+
+      def http_client
+        @http ||= Services::HttpClient.new(
+          timeout: @timeout || config.timeout,
+          user_agent: config.user_agent
+        )
+      end
 
       def parse_options(argv)
         parser = OptionParser.new do |o|
@@ -81,14 +95,10 @@ module Spectre
 
       def sync_one(source)
         feed = workspace.feeds.register(source)
-        http = Services::HttpClient.new(
-          timeout: @timeout || config.timeout,
-          user_agent: config.user_agent
-        )
 
-        response = http.get(source.url,
-                            etag: @force ? nil : feed.etag,
-                            last_modified: @force ? nil : feed.last_modified)
+        response = http_client.get(source.url,
+                                   etag: @force ? nil : feed.etag,
+                                   last_modified: @force ? nil : feed.last_modified)
 
         if response.not_modified
           say(format("  = %-16s unchanged (304)", source.key))
@@ -102,6 +112,17 @@ module Spectre
         end
 
         entries = source.parse(response.body)
+
+        if entries.empty?
+          # A 200 that parses to nothing is almost always a block page or a
+          # changed format — fail before touching the cache so a good local
+          # copy is never wiped by a bad upstream response.
+          message = "parsed 0 indicators — possible block page or format change"
+          workspace.feeds.record_failure(source.key, message)
+          say(format("  ! %-16s FAILED: %s", source.key, message))
+          return { key: source.key, status: "error", error: message }
+        end
+
         count = workspace.indicators.replace_for_feed(feed.id, entries)
         workspace.feeds.record_success(source.key, count: count,
                                                    etag: response.etag,
