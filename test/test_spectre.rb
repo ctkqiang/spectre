@@ -7,7 +7,14 @@ class TestSpectre < Minitest::Test
     refute_nil ::Spectre::VERSION
   end
 
-  def test_it_does_something_useful
-    assert false
+  def test_library_exposes_the_public_entry_point
+    assert_respond_to Spectre, :call
+  end
+
+  def test_mitre_service_facade_is_loadable
+    service = Spectre::Service::MITREEnterpriseAttack
+    assert_includes service.instance_methods, :search
+    assert_includes service.instance_methods, :stats
+    assert_includes Spectre::Service.constants, :MITRE
   end
 end

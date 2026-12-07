@@ -6,3 +6,14 @@
 /pkg/
 /spec/reports/
 /tmp/
+
+# Local OSINT cache (SQLite feeds, MaxMind .mmdb, STIX bundle) — never committed
+/data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.mmdb
+
+# build artifacts
+/*.gem
+/Gemfile.lock
