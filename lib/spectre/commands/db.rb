@@ -26,12 +26,23 @@ module Spectre
         s = workspace.stats
         size = File.file?(config.db_path) ? File.size(config.db_path) : 0
 
+        iocs_detail = "#{s[:iocs]} (#{s[:ioc_hits]} hits)"
+        if s[:iocs_by_type] && !s[:iocs_by_type].empty?
+          breakdown = s[:iocs_by_type].map { |k, v| "#{k}:#{v}" }.join(", ")
+          iocs_detail = "#{iocs_detail} [#{breakdown}]"
+        end
+
         pairs = [
           ["database", s[:db_path]],
           ["schema v", s[:schema_version]],
-          ["feeds", s[:feeds]],
+          ["feeds", "#{s[:feeds]} (#{s[:custom_feeds]} custom)"],
           ["indicators", s[:indicators]],
           ["hits", s[:hits]],
+          ["iocs", iocs_detail],
+          ["allowlist", s[:allowlist]],
+          ["cases", s[:cases]],
+          ["watchlist", s[:watchlist]],
+          ["history", "#{s[:triage_history]} triage snapshot(s)"],
           ["enrichment", "#{s[:enrichment]} cached IP(s)"],
           ["ATT&CK", "#{s[:attack_techniques]} techniques / #{s[:attack_groups]} groups"],
           ["size", ui.format_bytes(size)]

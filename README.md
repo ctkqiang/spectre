@@ -2,10 +2,12 @@
 
 **Offline-first Incident Response OSINT triage CLI.**
 
-Spectre correlates an IP address against locally cached, keyless threat
-intelligence: botnet C2 lists, compromised-host feeds, hijacked netblocks, Tor
-exit nodes and aggregated blacklists — plus local MaxMind geolocation/ASN — and
-gives you a verdict in **sub-millisecond** time.
+Spectre correlates IPs, URLs, domains, file hashes (`MD5`/`SHA1`/`SHA256`),
+JA3 fingerprints, CVEs (CISA KEV), and URI paths against locally cached, keyless
+threat intelligence: botnet C2 lists, compromised-host feeds, hijacked netblocks,
+Tor exit nodes, phishing feeds, and aggregated blacklists — plus local MaxMind
+geolocation/ASN, benign cloud/CDN context, and MITRE ATT&CK mapping — and gives
+you a verdict in **sub-millisecond** time.
 
 * **Zero API keys.** Every data source is public and unauthenticated.
 * **Offline by default.** `spectre triage <ip>` never opens a socket, so the
@@ -69,14 +71,30 @@ Example (offline):
 
 | Command | Purpose |
 | --- | --- |
-| `spectre sync [--all\|--source a,b] [--with-kb] [--force]` | Fetch and normalize keyless feeds into SQLite |
-| `spectre triage <ip\|url> [...] [--all-ips] [--live] [--refresh] [--compact] [--format json] [--fail-on malicious]` | Correlate IP(s) or URL(s) against the local cache (URLs are converted to IP) |
+| `spectre sync [--all\|--source a,b\|--group g] [--concurrency N] [--quiet] [--with-kb] [--with-custom] [--force]` | Fetch keyless & custom feeds into SQLite (runs watchlist retro-hunt automatically) |
+| `spectre triage <target> [...] [--type T] [--hash-file PATH] [--no-resolve] [--all-ips] [--live] [--refresh] [--case KEY] [--defang] [--compact] [--format text\|json\|markdown\|csv\|html\|stix\|sarif] [--fail-on VERDICT]` | Correlate IP, URL, domain, hash, JA3, CVE, URI path, or local file offline |
+| `spectre hunt [file ...] [--stdin] [--only-hits] [--min-verdict V] [--defang] [--case KEY] [--format ...]` | Extract, refang, deduplicate, and bulk-triage IOCs from logs, notes, or stdin |
+| `spectre sweep <cidr\|ASnumber> [...] [--limit N] [--format text\|json]` | Sweep an entire IPv4/IPv6 CIDR subnet or cached ASN against local threat intel |
+| `spectre email <file.eml> [--defang] [--case KEY] [--format text\|json]` | Offline phishing triage of `.eml` headers (SPF/DKIM/DMARC, hops), URLs & attachment hashes |
+| `spectre log <file> [--type auto\|zeek\|suricata] [--only-hits] [--defang] [--format text\|json]` | Correlate Zeek TSV/JSON (`conn`/`dns`/`ssl`/`http`) and Suricata `eve.json` logs offline |
+| `spectre cve <CVE-ID\|search <term>\|list> [--ransomware] [--vendor NAME]` | Query the local CISA KEV / CVE catalog with ATT&CK cross-linking |
+| `spectre catalog [list\|search <term>]` | Search synced open-source threat intel feed directories |
+| `spectre allowlist add\|remove\|list\|check <value> [--reason TEXT]` | Suppress known-good corporate IPs, CIDRs, domains, or hashes |
+| `spectre feeds add\|import\|list\|remove <key> <url-or-file> [--format txt\|csv\|json\|stix\|misp]` | Register or import custom & private threat feeds with custom weights |
+| `spectre case new\|list\|show\|add\|note\|tag\|status\|close\|export <KEY>` | Incident case workspaces with notes, tags, and Markdown/JSON/HTML dossier export |
+| `spectre watch add\|remove\|list <target> [--label TEXT]` | Save indicators to the retro-hunt watchlist |
+| `spectre retrohunt [--fail-on-escalation] [--format text\|json]` | Re-evaluate watched indicators and alert on newly surfaced hits or escalations |
+| `spectre timeline <target> [--format text\|json]` | Show feed observation windows (`first_seen`/`last_seen`) and verdict/score transitions |
+| `spectre export-rules [targets...] [--case KEY] --format sigma\|yara\|suricata\|spl\|kql\|iptables\|nftables` | Generate ready-to-deploy SIEM, IDS, YARA, and firewall rules |
+| `spectre defang` / `spectre refang` | Safely defang (`hxxps://`, `[.]`) or refang indicators via args or stdin |
 | `spectre resolve <url> [...] [--all] [--format json]` | Convert URL(s) or hostname(s) to IP address(es) |
+| `spectre doctor [--format text\|json]` | Run offline diagnostics on SQLite integrity, stale/failing feeds, GeoIP, and ATT&CK KB |
+| `spectre serve [--host 127.0.0.1] [--port 7777] [--mcp]` | Start loopback offline JSON REST API or stdio MCP server (`--mcp`) |
 | `spectre sources` | List sources, weights and last sync time |
-| `spectre db stats\|feeds\|path\|reset --yes` | Inspect / maintain the local cache |
+| `spectre db stats\|feeds\|path\|reset --yes` | Inspect / maintain the local cache (including per-type IOC breakdown) |
 | `spectre geo status\|import\|download` | Manage local MaxMind `.mmdb` files |
 | `spectre attack stats\|search\|show\|group` | Query the cached MITRE ATT&CK knowledge base |
-| `spectre interactive` (or `-i` / `menu`) | Guided interactive terminal menu |
+| `spectre interactive` (aliases: `tui`, `menu`, `-i`) | Guided interactive IR workspace |
 
 Global options: `--data-dir DIR` (default `./data`, env `SPECTRE_DATA_DIR`),
 `--timeout N`, `--color` / `--no-color`, `-i`, `-v`, `-h`.
@@ -91,20 +109,64 @@ spectre triage --file ips.txt --format json --fail-on suspicious > report.json
 
 ## Data sources (all keyless)
 
-| key | feed | kind | score weight |
-| --- | --- | --- | --- |
-| `feodo` | Feodo Tracker botnet C2 IPs (abuse.ch) | ip | 45 |
-| `et_compromised` | Emerging Threats compromised hosts | ip | 35 |
-| `spamhaus_drop` / `spamhaus_dropv6` | Spamhaus DROP hijacked netblocks | cidr | 30 |
-| `cins` | CINS Score badguys | ip | 25 |
-| `blocklist_de` | blocklist.de reported attackers | ip | 20 |
-| `ipsum` | IPsum aggregated blacklists (count → bonus) | ip | 20 |
-| `firehol_level1` | FireHOL level 1 netset | cidr | 15 |
-| `tor_exit` | Tor exit nodes (anonymizer, not malicious) | ip | 12 |
-| `mitre_attack` | MITRE ATT&CK Enterprise (STIX bundle) | stix | knowledge base |
+Spectre includes 36 keyless sources organized by category (run `spectre sources` or `spectre sync --list` for full URLs and sync status):
 
-`sync --all` fetches the indicator feeds; the ~50 MB ATT&CK bundle is pulled
-explicitly with `sync --source mitre_attack` (or `--with-kb`).
+### Multi-Type Aggregators
+| key | feed | format | IOC types | frequency | weight |
+| --- | --- | --- | --- | --- | --- |
+| `ipsum` | IPsum Aggregated Feeds | TXT | IP | Daily | 20 |
+| `tweetfeed_24h` | TweetFeed (24h) | CSV | IP, Domain, URL, SHA256, MD5 | 15 mins | 20 |
+| `tweetfeed_7d` | TweetFeed (7d) | CSV | IP, Domain, URL, SHA256, MD5 | 15 mins | 18 |
+| `tweetfeed_30d` | TweetFeed (30d) | CSV | IP, Domain, URL, SHA256, MD5 | 15 mins | 15 |
+| `malwarebazaar_recent` | abuse.ch MalwareBazaar Recent | TXT | SHA256 | Hourly | 40 |
+| `threatfox_recent` | abuse.ch ThreatFox Recent | CSV | SHA256 | Hourly | 40 |
+| `sslbl_ip` | abuse.ch SSLBL IP Blacklist | CSV | IP | 15 mins | 40 |
+| `sslbl_ja3` | abuse.ch SSLBL JA3 Fingerprints | CSV | JA3 | Hourly | 35 |
+| `threatcluster_combined` | ThreatCluster Combined | CSV | IP, Domain, Hash | Daily | 25 |
+| `threatcluster_domains` | ThreatCluster Domains | TXT | Domain | Daily | 25 |
+| `threatcluster_ips` | ThreatCluster IPs | TXT | IP | Daily | 25 |
+| `threatcluster_hashes` | ThreatCluster Hashes | TXT | Hash | Daily | 25 |
+| `threatclaw_misp` | ThreatClaw Community MISP Feed | JSON | MISP Events (IP, Domain, URL, Hash) | Daily | 25 |
+
+### C2 & Botnet Infrastructure
+| key | feed | format | IOC types | frequency | weight |
+| --- | --- | --- | --- | --- | --- |
+| `feodo` | Feodo Tracker C2 IPs | TXT | IP | Hourly | 45 |
+| `c2intel_domains` | C2IntelFeeds Domains | CSV | Domain | Daily | 40 |
+| `c2intel_30d` | C2IntelFeeds 30d Filtered | CSV | Domain, URL, IP | Daily | 45 |
+| `threatview_cobaltstrike` | ThreatView Cobalt Strike C2 | TXT | IP, Domain | Daily | 45 |
+| `threatview_ips` | ThreatView High-Confidence IPs | TXT | IP | Daily | 35 |
+| `threatview_domains` | ThreatView High-Confidence Domains | TXT | Domain | Daily | 35 |
+
+### Phishing & Malicious URLs
+| key | feed | format | IOC types | frequency | weight |
+| --- | --- | --- | --- | --- | --- |
+| `openphish` | OpenPhish Community Feed | TXT | URL | 12 hours | 40 |
+| `urlabuse_malware` | URL Abuse Malware URLs | TXT | URL | Daily | 40 |
+| `urlabuse_phishing` | URL Abuse Phishing URLs | TXT | URL | Daily | 40 |
+| `urlabuse_full` | URL Abuse Full Feed | JSON | URL, Domain, Metadata | Daily | 40 |
+
+### Scanner & Edge Blocklists
+| key | feed | format | IOC types | frequency | weight |
+| --- | --- | --- | --- | --- | --- |
+| `et_compromised` | Emerging Threats Compromised IPs | TXT | IP | Daily | 35 |
+| `spamhaus_drop` / `spamhaus_dropv6` | Spamhaus DROP / DROPv6 | TXT | CIDR | Daily | 30 |
+| `cins` | CINS Score Badguys | TXT | IP | Daily | 25 |
+| `carpathian_ips` | Carpathian Malicious IPs | TXT | IP | Hourly | 25 |
+| `carpathian_paths` | Carpathian Probed Exploit Paths | JSON | URI Paths | Hourly | 20 |
+| `blocklist_de` | blocklist.de All | TXT | IP | Hourly | 20 |
+| `firehol_level1` | FireHOL Level 1 | TXT | CIDR | Daily | 15 |
+| `tor_exit` | Tor Exit Nodes | TXT | IP | Hourly | 12 |
+| `cisa_kev` | CISA Known Exploited Vulnerabilities (KEV) | JSON | CVE | Daily | — |
+
+### Master Feed Directories & Knowledge Base
+| key | feed | format | IOC types | frequency | weight |
+| --- | --- | --- | --- | --- | --- |
+| `bertjanp_feeds` | Bert-JanP Open-Source Threat Intel Feeds | CSV | Feed Catalog | Daily | — |
+| `kraloveckey_feeds` | kraloveckey Threat Intelligence Feeds | CSV | Feed Catalog | Daily | — |
+| `mitre_attack` | MITRE ATT&CK Enterprise | STIX | Knowledge Base | Quarterly | — |
+
+`sync --all` fetches all indicator/IOC/catalog feeds; `sync --group <name>` syncs a specific category (e.g. `phishing`, `c2`, `scanner`); the ~50 MB ATT&CK bundle is pulled explicitly with `sync --source mitre_attack` (or `--with-kb`).
 
 ## Scoring model
 
@@ -159,8 +221,8 @@ data/
 ## Development
 
 ```bash
-rake test          # 48 tests, no network required
-bin/console        # IRB with spectre loaded
+bundle exec rake test   # full offline test suite, zero network required
+bin/console             # IRB with spectre loaded
 ```
 
 ## License

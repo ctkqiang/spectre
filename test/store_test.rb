@@ -134,4 +134,33 @@ class StoreTest < Minitest::Test
       ws.close
     end
   end
+
+  def test_ioc_repository_roundtrip_and_url_lookup
+    with_config do |config|
+      ws = open_workspace(config)
+      src = Spectre::Sources::Registry.build("openphish")
+      feed = ws.feeds.register(src)
+
+      count = ws.iocs.replace_for_feed(feed.id, [
+        Spectre::Sources::Entry.new(value: "https://Evil.Test/phish", type: :url, note: "openphish"),
+        Spectre::Sources::Entry.new(value: "https://Evil.Test/phish", type: :url, note: "openphish"),
+        Spectre::Sources::Entry.new(value: "EVIL.TEST", type: :domain, note: "c2"),
+        Spectre::Sources::Entry.new(value: "/.env", type: :uri_path, score: 500, note: "env-file")
+      ])
+
+      assert_equal 3, count
+      assert_equal 3, ws.iocs.count
+      assert_equal({ "domain" => 1, "uri_path" => 1, "url" => 1 }, ws.iocs.counts_by_type)
+      assert_equal 1, ws.iocs.find("evil.test", type: :domain).size
+      assert_equal 2, ws.iocs.find_for_url("https://Evil.Test/phish").size
+      assert_equal 2, ws.iocs.find_for_url("https://evil.test/.env").size
+
+      # second sync drops stale IOCs
+      ws.iocs.replace_for_feed(feed.id, [
+        Spectre::Sources::Entry.new(value: "EVIL.TEST", type: :domain, note: "c2")
+      ])
+      assert_empty ws.iocs.find("/.env", type: :uri_path)
+      ws.close
+    end
+  end
 end

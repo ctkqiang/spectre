@@ -2,16 +2,18 @@
 
 module Spectre
   module Commands
-    # `spectre interactive` (alias: `menu`) — guided, beginner-friendly interactive mode.
+    # `spectre interactive` (aliases: `tui`, `menu`) — guided interactive IR workspace.
     class Interactive < Base
       MENU_ITEMS = [
-        ["1", "Triage IP or URL", "offline cache lookup (URLs converted to IP)"],
-        ["2", "Triage IP or URL", "live RDAP / PTR / ASN enrichment"],
-        ["3", "Sync threat feeds", "download keyless OSINT feeds into SQLite"],
-        ["4", "Sources & cache stats", "inspect synced feeds and local DB"],
-        ["5", "Offline GeoIP status", "check or download MaxMind .mmdb files"],
-        ["6", "Search MITRE ATT&CK", "query cached techniques and threat groups"],
-        ["0", "Exit", "quit interactive mode"]
+        ["1", "Triage IOC (offline)",   "IP, URL, domain, hash, JA3, CVE, or URI path"],
+        ["2", "Triage IOC (--live)",    "opt-in RDAP / PTR / ASN / DNS / TLS / RPKI"],
+        ["3", "Threat Hunt / Sweep",    "extract IOCs from file/text or sweep CIDR/ASN"],
+        ["4", "Search Intel & KBs",     "CISA KEV/CVEs, MITRE ATT&CK, or feed catalog"],
+        ["5", "Cases & Retro-Hunt",     "manage incident cases, watchlist, and retro-hunt"],
+        ["6", "Sync threat feeds",      "download keyless OSINT feeds (all or by group)"],
+        ["7", "Health, Sources & DB",   "cache stats, allowlist, custom feeds, doctor"],
+        ["8", "Offline GeoIP status",   "check or download MaxMind .mmdb files"],
+        ["0", "Exit",                   "quit interactive mode"]
       ].freeze
 
       def run(_argv = [])
@@ -20,7 +22,7 @@ module Spectre
 
         loop do
           render_menu
-          choice = prompt("Choose an option [0-6] or type an IP/URL to triage")
+          choice = prompt("Choose [0-8] or type any IOC (IP/URL/domain/hash/CVE) to triage")
           break if choice.nil? || %w[0 q quit exit].include?(choice.downcase)
 
           handle_choice(choice)
@@ -61,10 +63,11 @@ module Spectre
         city_ok = File.file?(config.geo_city_path)
         asn_ok  = File.file?(config.geo_asn_path)
 
-        cache_val = if stats[:indicators].positive?
-                      ui.status_badge("#{ui.format_number(stats[:indicators])} indicators (#{stats[:feeds]} feeds)", :ok)
+        total = stats[:indicators] + stats[:iocs]
+        cache_val = if total.positive?
+                      ui.status_badge("#{ui.format_number(stats[:indicators])} IPs + #{ui.format_number(stats[:iocs])} IOCs (#{stats[:feeds]} feeds)", :ok)
                     else
-                      ui.status_badge("empty — select [3] to sync feeds", :warn)
+                      ui.status_badge("empty — select [6] to sync feeds", :warn)
                     end
 
         geo_val = if city_ok && asn_ok
@@ -72,7 +75,7 @@ module Spectre
                   elsif city_ok || asn_ok
                     ui.status_badge(city_ok ? "City ready (ASN missing)" : "ASN ready (City missing)", :warn)
                   else
-                    ui.status_badge("not installed — select [5]", :muted)
+                    ui.status_badge("not installed — select [8]", :muted)
                   end
 
         kb_val = if stats[:attack_techniques].positive?
@@ -81,11 +84,14 @@ module Spectre
                    ui.status_badge("not synced", :muted)
                  end
 
+        ir_val = ui.status_badge("#{stats[:cases]} cases • #{stats[:watchlist]} watched • #{stats[:allowlist]} allowlisted", :muted)
+
         ui.kv(
           [
             ["Cache", cache_val],
             ["GeoIP", geo_val],
-            ["ATT&CK", kb_val]
+            ["ATT&CK", kb_val],
+            ["IR", ir_val]
           ],
           indent: 0,
           label_width: 7
@@ -103,16 +109,18 @@ module Spectre
         case choice
         when "1" then run_triage_prompt(live: false)
         when "2" then run_triage_prompt(live: true)
-        when "3" then run_sync_prompt
-        when "4" then run_status_view
-        when "5" then run_geo_prompt
-        when "6" then run_attack_prompt
+        when "3" then run_hunt_or_sweep_prompt
+        when "4" then run_search_prompt
+        when "5" then run_cases_prompt
+        when "6" then run_sync_prompt
+        when "7" then run_status_view
+        when "8" then run_geo_prompt
         else
           if looks_like_target?(choice)
             dispatch(Triage, [choice])
           else
             say("")
-            ui.callout("Unrecognized choice #{choice.inspect}. Pick 0-6 or enter an IP address or URL.",
+            ui.callout("Unrecognized choice #{choice.inspect}. Pick 0-8 or enter any IOC.",
                        style: :warn).each { |l| say(l) }
           end
         end
@@ -123,7 +131,7 @@ module Spectre
 
       def run_triage_prompt(live:)
         mode_label = live ? "live" : "offline"
-        raw = prompt("Enter IP(s) or URL(s) separated by spaces (#{mode_label}, blank to cancel)")
+        raw = prompt("Enter IOC(s) separated by spaces (#{mode_label}, blank to cancel)")
         return if raw.nil? || raw.empty?
 
         targets = raw.split(/\s+/)
@@ -131,18 +139,75 @@ module Spectre
         dispatch(Triage, args)
       end
 
-      def run_sync_prompt
-        ans = prompt("Sync all indicator feeds now? [Y/n] (type 'kb' to also include MITRE ATT&CK)")
-        return if ans.nil? || %w[n no].include?(ans.downcase)
+      def run_hunt_or_sweep_prompt
+        sub = prompt("Choose [hunt <file> / sweep <cidr> / email <file.eml> / log <file>]")
+        return if sub.nil? || sub.empty?
 
-        args = ["--all"]
-        args << "--with-kb" if ans.downcase == "kb"
+        parts = sub.split(/\s+/)
+        cmd = parts.shift.downcase
+        case cmd
+        when "hunt"  then dispatch(Hunt, parts)
+        when "sweep" then dispatch(Sweep, parts)
+        when "email" then dispatch(Email, parts)
+        when "log"   then dispatch(Log, parts)
+        else
+          if sub.include?("/") && !File.file?(sub)
+            dispatch(Sweep, [sub])
+          elsif File.file?(sub)
+            dispatch(Hunt, [sub])
+          else
+            say("  #{theme.paint('Specify: hunt <file>, sweep <cidr>, email <file.eml>, or log <file>.', :muted)}")
+          end
+        end
+      end
+
+      def run_search_prompt
+        sub = prompt("Search [cve <term> / attack <term> / catalog <term>]")
+        return if sub.nil? || sub.empty?
+
+        parts = sub.split(/\s+/)
+        kind = parts.shift.downcase
+        case kind
+        when "cve", "kev" then dispatch(Cve, parts.empty? ? ["list"] : parts)
+        when "catalog"    then dispatch(Catalog, parts.empty? ? ["list"] : ["search", *parts])
+        when "attack"     then dispatch(Attack, parts.empty? ? ["stats"] : ["search", *parts])
+        else
+          dispatch(Attack, ["search", sub])
+        end
+      end
+
+      def run_cases_prompt
+        sub = prompt("Choose [cases / watch / retrohunt / timeline <target>]")
+        return if sub.nil? || sub.empty?
+
+        parts = sub.split(/\s+/)
+        case parts.shift.downcase
+        when "cases", "case" then dispatch(Case, parts.empty? ? ["list"] : parts)
+        when "watch"         then dispatch(Watch, parts.empty? ? ["list"] : parts)
+        when "retrohunt"     then dispatch(Retrohunt, parts)
+        when "timeline"      then dispatch(Timeline, parts)
+        else
+          dispatch(Case, ["list"])
+        end
+      end
+
+      def run_sync_prompt
+        ans = prompt("Sync [all / group:<name> / kb / n to cancel]")
+        return if ans.nil? || ans.empty? || %w[n no].include?(ans.downcase)
+
+        args = if ans.downcase.start_with?("group:")
+                 ["--group", ans.split(":", 2).last.strip]
+               elsif ans.downcase == "kb"
+                 ["--all", "--with-kb"]
+               else
+                 ["--all"]
+               end
         dispatch(Sync, args)
       end
 
       def run_status_view
+        dispatch(Doctor, [])
         dispatch(Db, ["stats"])
-        dispatch(Sources, [])
       end
 
       def run_geo_prompt
@@ -157,13 +222,6 @@ module Spectre
           dispatch(Geo, ["download", "--type", "city"])
           dispatch(Geo, ["download", "--type", "asn"])
         end
-      end
-
-      def run_attack_prompt
-        query = prompt("Search MITRE ATT&CK (e.g. phishing, APT29, T1059; blank to cancel)")
-        return if query.nil? || query.empty?
-
-        dispatch(Attack, ["search", query])
       end
 
       def dispatch(klass, args)
@@ -181,8 +239,8 @@ module Spectre
       def looks_like_target?(str)
         return true if Services::UrlResolver.url?(str)
 
-        Models::Indicator.parse(str)
-        true
+        ioc = Models::Ioc.parse(str)
+        !ioc.cidr?
       rescue InvalidIndicator
         false
       end

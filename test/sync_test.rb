@@ -102,4 +102,61 @@ class SyncTest < Minitest::Test
       assert_includes error.message, "mutually exclusive"
     end
   end
+
+  def test_sync_multi_type_feed_splits_ips_and_iocs_into_respective_tables
+    with_config do |config|
+      url = Spectre::Sources::Registry.build("c2intel_30d").url
+      body = "#domain,ioc,uri_path,ip\nevil.c2.test,Cobalt Strike C2,/beacon,203.0.113.44\n"
+
+      status, out, _err, = run_sync(config, { url => body }, "--source", "c2intel_30d")
+      assert_equal 0, status
+      assert_includes out, "3 indicators (1 IP, 2 IOC)"
+
+      ws = open_workspace(config)
+      assert_equal 1, ws.indicators.find_covering("203.0.113.44").size
+      assert_equal 1, ws.iocs.find("evil.c2.test", type: :domain).size
+      assert_equal 1, ws.iocs.find("https://evil.c2.test/beacon", type: :url).size
+      ws.close
+    end
+  end
+
+  def test_sync_non_ip_feed_stores_iocs_and_correlates_in_url_triage
+    with_config do |config|
+      url = Spectre::Sources::Registry.build("openphish").url
+      body = "https://phish.example.org/login\n"
+
+      status, out, _err, = run_sync(config, { url => body }, "--source", "openphish")
+      assert_equal 0, status
+      assert_includes out, "1 indicators"
+
+      ws = open_workspace(config)
+      assert_equal 1, ws.iocs.count
+      assert_equal 1, ws.iocs.find_for_url("https://phish.example.org/login").size
+
+      stub_dns = Object.new
+      stub_dns.define_singleton_method(:getaddresses) { |_h| ["203.0.113.9"] }
+      resolver = Spectre::Services::UrlResolver.new(resolver: stub_dns)
+      engine = Spectre::Triage::Engine.new(workspace: ws, config: config, url_resolver: resolver)
+      result = engine.call("https://phish.example.org/login")
+
+      assert_equal Spectre::Models::Verdict.suspicious, result.verdict
+      assert_equal 40, result.score
+      assert_equal ["openphish"], result.feeds
+      ws.close
+    end
+  end
+
+  def test_group_sync_selects_category_sources
+    with_config do |config|
+      bodies = Spectre::Sources::Registry.by_group("Master Feed Directories").each_with_object({}) do |klass, out|
+        out[klass.url] = "Vendor;Description;Category;Url;FeedStatus\nTest;Desc;IP;https://example.org/feed.txt;Active\n"
+      end
+
+      status, out, _err, http = run_sync(config, bodies, "--group", "Master Feed Directories")
+      assert_equal 0, status
+      assert_equal 2, http.requests.size
+      assert_includes out, "bertjanp_feeds"
+      assert_includes out, "kraloveckey_feeds"
+    end
+  end
 end

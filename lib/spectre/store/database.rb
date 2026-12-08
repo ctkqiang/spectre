@@ -8,7 +8,7 @@ module Spectre
     # every geolocation row and every live lookup is written here so that a
     # subsequent triage never has to touch the network.
     class Database
-      SCHEMA_VERSION = 1
+      SCHEMA_VERSION = 3
 
       attr_reader :path, :connection
 
@@ -111,8 +111,19 @@ module Spectre
         current = scalar("SELECT COALESCE(MAX(version), 0) FROM schema_migrations")
         return if current >= SCHEMA_VERSION
 
-        Schema.new(self).apply_v1
-        run("INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)", [SCHEMA_VERSION])
+        schema = Schema.new(self)
+        if current < 1
+          schema.apply_v1
+          run("INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)", [1])
+        end
+        if current < 2
+          schema.apply_v2
+          run("INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)", [2])
+        end
+        if current < 3
+          schema.apply_v3
+          run("INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)", [3])
+        end
       end
 
       private

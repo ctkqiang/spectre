@@ -7,16 +7,22 @@ module Spectre
       CATEGORY_STYLES = {
         "c2"         => :bold_red,
         "botnet_c2"  => :bold_red,
+        "malware"    => :bold_red,
+        "phishing"   => :bold_red,
         "hostile"    => :red,
+        "hijack"     => :red,
         "hijacked"   => :red,
         "scanner"    => :yellow,
         "aggregated" => :yellow,
-        "anonymizer" => :cyan
+        "vuln"       => :magenta,
+        "anonymizer" => :cyan,
+        "catalog"    => :muted
       }.freeze
 
-      def initialize(color: nil, theme: nil, io: $stdout)
-        @theme = theme || UI::Theme.new(io: io, color: color)
-        @ui = UI::Renderer.new(theme: @theme)
+      def initialize(color: nil, theme: nil, io: $stdout, defang: false)
+        @theme  = theme || UI::Theme.new(io: io, color: color)
+        @ui     = UI::Renderer.new(theme: @theme)
+        @defang = defang
       end
 
       # @param result [Spectre::Models::TriageResult]
@@ -24,14 +30,17 @@ module Spectre
         out = [""]
         out << summary_card(result)
         out.concat(reasons_section(result))
+        out.concat(benign_section(result))
         out.concat(findings_section(result))
+        out.concat(attack_section(result))
         out.concat(geo_section(result))
+        out.concat(live_extras_section(result))
         out.concat(warnings_section(result))
         out << ""
         out.join("\n") + "\n"
       end
 
-      # Compact summary table for multi-IP triage runs.
+      # Compact summary table for multi-target triage runs.
       # @param results [Array<Spectre::Models::TriageResult>]
       def render_summary(results)
         return "" if results.empty?
@@ -41,20 +50,21 @@ module Spectre
         out << ""
 
         rows = results.map do |r|
-          location = format_short_geo(r.geo)
+          context = format_short_context(r)
           [
-            @theme.paint(r.ip, :bold_white),
+            @theme.paint(fmt(r.target), :bold_white),
+            @theme.paint(r.ioc_type.to_s.upcase, :cyan),
             @ui.verdict_badge(r.verdict),
             @ui.score_bar(r.score, width: 12, level: r.verdict),
             r.findings.size.to_s,
-            location
+            context
           ]
         end
 
         out.concat(@ui.table(
-                     %w[TARGET VERDICT SCORE HITS CONTEXT],
+                     %w[TARGET TYPE VERDICT SCORE HITS CONTEXT],
                      rows,
-                     align: %i[left left left right left],
+                     align: %i[left left left left right left],
                      indent: 2
                    ))
 
@@ -67,11 +77,15 @@ module Spectre
 
       private
 
+      def fmt(str)
+        @defang ? Services::Defang.defang(str.to_s) : str.to_s
+      end
+
       def summary_card(result)
         level = result.verdict.to_sym
         border = border_color_for(level)
         timestamp = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S UTC")
-        addr_kind = address_description(result)
+        addr_kind = target_description(result)
         timing = format("%.2f ms", result.elapsed_ms)
         mode_note = result.live? ? "live enrichment" : "no network queries"
 
@@ -84,9 +98,12 @@ module Spectre
         ].join(meta_sep)
 
         lines = [
-          kv_line("Target", @theme.paint(result.ip, :bold_white))
+          kv_line("Target", @theme.paint(fmt(result.target), :bold_white))
         ]
-        lines << kv_line("Source", @theme.paint(result.source_url, :cyan)) if result.source_url
+        lines << kv_line("Source", @theme.paint(fmt(result.source_url), :cyan)) if result.source_url
+        if result.allowlisted?
+          lines << kv_line("Status", @theme.paint("ALLOWLISTED (#{result.allowlisted['reason'] || result.allowlisted['value']})", :bold_green))
+        end
         lines.concat([
           kv_line("Verdict", @ui.verdict_badge(result.verdict)),
           kv_line("Score", @ui.score_bar(result.score, width: 22, level: level)),
@@ -113,13 +130,24 @@ module Spectre
         out
       end
 
+      def benign_section(result)
+        ctx = result.benign_context
+        return [] unless ctx
+
+        lines = [
+          "#{ctx[:provider]} [#{ctx[:category]}] — #{ctx[:note]}"
+        ]
+        ["", *@ui.callout(lines, title: "Benign Context", style: :info, indent: 2)]
+      end
+
       def findings_section(result)
         count = result.findings.size
         out = ["", @ui.section("Cached Feed Hits (#{count})")]
 
         if result.findings.empty?
           empty_icon = @theme.paint(@theme.glyph(:empty), :muted)
-          out << "    #{empty_icon} #{@theme.paint('No hits in local cache for this IP', :muted)}"
+          label = result.ip? ? "No hits in local cache for this IP" : "No hits in local cache for this #{result.ioc_type}"
+          out << "    #{empty_icon} #{@theme.paint(label, :muted)}"
           return out
         end
 
@@ -145,6 +173,25 @@ module Spectre
         out
       end
 
+      def attack_section(result)
+        techs = result.attack_techniques
+        return [] if techs.nil? || techs.empty?
+
+        out = ["", @ui.section("Mapped MITRE ATT&CK Techniques (#{techs.size})")]
+        rows = techs.map do |t|
+          groups = Array(t[:groups]).empty? ? @theme.paint("-", :muted) : Array(t[:groups]).join(", ")
+          [
+            @theme.paint(t[:id], :bold_magenta),
+            t[:name],
+            @theme.paint(t[:tactic].to_s, :cyan),
+            groups
+          ]
+        end
+        out << ""
+        out.concat(@ui.table(%w[ID TECHNIQUE TACTIC GROUPS], rows, indent: 4))
+        out
+      end
+
       def geo_section(result)
         geo = result.geo
         return [] unless geo
@@ -163,6 +210,82 @@ module Spectre
 
         out = ["", @ui.section("Enrichment")]
         out.concat(@ui.kv(rows, indent: 4, label_width: 12))
+        out
+      end
+
+      def live_extras_section(result)
+        extras = result.live_extras
+        return [] if extras.nil? || extras.empty?
+
+        out = []
+        if extras["file_hashes"]
+          fh = extras["file_hashes"]
+          rows = [
+            ["path", fh["path"]],
+            ["size", @ui.format_bytes(fh["size"].to_i)],
+            ["sha256", fh["sha256"]],
+            ["sha1", fh["sha1"]],
+            ["md5", fh["md5"]]
+          ]
+          out << ""
+          out << @ui.section("File Hashes")
+          out.concat(@ui.kv(rows, indent: 4, label_width: 8))
+        end
+
+        if extras["dns_records"] && !extras["dns_records"].empty?
+          rows = extras["dns_records"].map { |rtype, vals| [rtype, Array(vals).join(", ")] }
+          out << ""
+          out << @ui.section("DNS Records")
+          out.concat(@ui.kv(rows, indent: 4, label_width: 8))
+        end
+
+        if extras["tls"]
+          tls = extras["tls"]
+          rows = [
+            ["subject", tls["subject"]],
+            ["issuer", tls["issuer"]],
+            ["valid from", tls["not_before"]],
+            ["valid to", tls["not_after"]],
+            ["sha256", tls["sha256"]],
+            ["sans", Array(tls["sans"]).first(6).join(", ")]
+          ].reject { |_, v| v.nil? || v.to_s.empty? }
+          unless rows.empty?
+            out << ""
+            out << @ui.section("TLS Certificate")
+            out.concat(@ui.kv(rows, indent: 4, label_width: 12))
+          end
+        end
+
+        if extras["domain_rdap"]
+          rd = extras["domain_rdap"]
+          rows = [
+            ["registrar", rd["registrar"]],
+            ["status", Array(rd["status"]).join(", ")],
+            ["created", rd["created"]],
+            ["expires", rd["expires"]],
+            ["nameservers", Array(rd["nameservers"]).join(", ")]
+          ].reject { |_, v| v.nil? || v.to_s.empty? }
+          unless rows.empty?
+            out << ""
+            out << @ui.section("Domain RDAP")
+            out.concat(@ui.kv(rows, indent: 4, label_width: 12))
+          end
+        end
+
+        if extras["bgp_rpki"]
+          rp = extras["bgp_rpki"]
+          rows = [
+            ["rpki state", rp["state"]],
+            ["prefix", rp["prefix"]],
+            ["asn", rp["asn"]]
+          ].reject { |_, v| v.nil? || v.to_s.empty? }
+          unless rows.empty?
+            out << ""
+            out << @ui.section("BGP / RPKI")
+            out.concat(@ui.kv(rows, indent: 4, label_width: 12))
+          end
+        end
+
         out
       end
 
@@ -186,9 +309,24 @@ module Spectre
         end
       end
 
-      def address_description(result)
-        family = result.indicator.ipv6? ? "IPv6" : "IPv4"
-        result.private? ? "Private #{family}" : "Public #{family}"
+      def target_description(result)
+        if result.ip?
+          family = result.indicator.ipv6? ? "IPv6" : "IPv4"
+          return result.private? ? "Private #{family}" : "Public #{family}"
+        end
+
+        result.ioc_type.to_s.upcase
+      end
+
+      def format_short_context(result)
+        if result.allowlisted?
+          return @theme.paint("allowlisted", :green)
+        end
+        if result.benign_context
+          return @theme.paint(result.benign_context[:provider], :cyan)
+        end
+
+        format_short_geo(result.geo)
       end
 
       def format_short_geo(geo)

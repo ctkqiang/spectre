@@ -74,6 +74,46 @@ module Spectre
         @db.count("enrichment_cache")
       end
 
+      def get_extra(target, kind, max_age_days: 7)
+        return nil unless @db.table_exists?("live_enrichment_kv")
+
+        row = @db.first_row(<<~SQL, [target.to_s.downcase, kind.to_s, days_ago(max_age_days)])
+          SELECT payload_json, fetched_at FROM live_enrichment_kv
+          WHERE target = ? AND kind = ? AND fetched_at >= ?
+        SQL
+        return nil unless row
+
+        { data: JSON.parse(row["payload_json"]), fetched_at: row["fetched_at"] }
+      rescue JSON::ParserError
+        nil
+      end
+
+      def put_extra(target, kind, payload)
+        return unless @db.table_exists?("live_enrichment_kv")
+
+        @db.run(<<~SQL, [target.to_s.downcase, kind.to_s, payload.to_json])
+          INSERT INTO live_enrichment_kv (target, kind, payload_json, fetched_at)
+          VALUES (?, ?, ?, datetime('now'))
+          ON CONFLICT(target, kind) DO UPDATE SET
+            payload_json = excluded.payload_json,
+            fetched_at   = datetime('now')
+        SQL
+      end
+
+      def all_extras(target, max_age_days: 7)
+        return {} unless @db.table_exists?("live_enrichment_kv")
+
+        rows = @db.select_hashes(<<~SQL, [target.to_s.downcase, days_ago(max_age_days)])
+          SELECT kind, payload_json, fetched_at FROM live_enrichment_kv
+          WHERE target = ? AND fetched_at >= ?
+        SQL
+        rows.each_with_object({}) do |r, out|
+          out[r["kind"]] = JSON.parse(r["payload_json"])
+        rescue JSON::ParserError
+          next
+        end
+      end
+
       private
 
       def days_ago(days)

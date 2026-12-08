@@ -36,6 +36,38 @@ module Spectre
         SQL
       end
 
+      # All cached indicators overlapping or inside +cidr+ (IPv4 or IPv6 CIDR/IP).
+      def find_in_cidr(cidr, limit: 500)
+        target = Models::Indicator.parse(cidr)
+        if target.ipv6?
+          @db.select_hashes(<<~SQL, [target.range_end_hex, target.range_start_hex, limit])
+            #{COVERING_SELECT}
+            WHERE i.family = 6
+              AND i.range_start_hex <= ? AND i.range_end_hex >= ?
+            ORDER BY f.weight DESC, i.value, f.source_key
+            LIMIT ?
+          SQL
+        else
+          @db.select_hashes(<<~SQL, [target.range_end_int, target.range_start_int, limit])
+            #{COVERING_SELECT}
+            WHERE i.family = 4
+              AND i.range_start_int <= ? AND i.range_end_int >= ?
+            ORDER BY f.weight DESC, i.value, f.source_key
+            LIMIT ?
+          SQL
+        end
+      end
+
+      # Cached prefixes associated with +asn+ from asn_cache / enrichment_cache.
+      def prefixes_for_asn(asn)
+        num = asn.to_s.sub(/\AAS/i, "").to_i
+        return [] if num <= 0
+
+        from_asn = @db.select_hashes("SELECT origin FROM asn_cache WHERE asn = ?", [num]).map { |r| r["origin"] }
+        from_enr = @db.select_hashes("SELECT DISTINCT ip FROM enrichment_cache WHERE asn = ?", [num]).map { |r| r["ip"] }
+        (from_asn + from_enr).compact.uniq
+      end
+
       def count
         @db.count("indicators")
       end

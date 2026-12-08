@@ -9,21 +9,70 @@ module Spectre
 
       def self.all
         @all ||= [
+          # Multi-Type Aggregators
+          IPsum,
+          TweetFeed24h,
+          TweetFeed7d,
+          TweetFeed30d,
+          MalwareBazaarRecent,
+          ThreatFoxRecent,
+          SslblIp,
+          SslblJa3,
+          ThreatClusterCombined,
+          ThreatClusterDomains,
+          ThreatClusterIps,
+          ThreatClusterHashes,
+          ThreatClawMisp,
+
+          # C2 & Botnet Infrastructure
           Feodo,
+          C2IntelDomains,
+          C2Intel30d,
+          ThreatViewCobaltStrike,
+          ThreatViewIps,
+          ThreatViewDomains,
+
+          # Phishing & Malicious URLs
+          OpenPhish,
+          UrlAbuseMalware,
+          UrlAbusePhishing,
+          UrlAbuseFull,
+
+          # Scanner & Edge Blocklists
           EmergingThreats,
           CINS,
           BlocklistDe,
           TorExit,
           SpamhausDrop,
           SpamhausDropV6,
-          IPsum,
           FireholLevel1,
+          CarpathianIps,
+          CarpathianPaths,
+          CisaKev,
+
+          # Master Feed Directories
+          BertJanpFeeds,
+          KraloveckeyFeeds,
+
+          # Knowledge Base
           MITREAttack
         ].freeze
       end
 
       def self.keys
         all.map(&:key)
+      end
+
+      def self.groups
+        all.map(&:group).uniq
+      end
+
+      def self.by_group(group)
+        needle = group.to_s.strip.downcase
+        matches = all.select { |s| s.group.downcase == needle || s.group.downcase.include?(needle) }
+        return matches unless matches.empty?
+
+        raise UnknownSource, "unknown group #{group.inspect} (available: #{groups.join(', ')})"
       end
 
       def self.find(key)
