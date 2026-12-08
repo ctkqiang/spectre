@@ -18,7 +18,7 @@ module Spectre
     class Engine
       attr_reader :workspace, :config, :scorer
 
-      def initialize(workspace:, config:, scorer: Scorer.new, geo_ip: nil)
+      def initialize(workspace:, config:, scorer: Scorer.new, geo_ip: nil, url_resolver: nil)
         @workspace = workspace
         @config = config
         @scorer = scorer
@@ -26,22 +26,33 @@ module Spectre
           city_path: config.geo_city_path,
           asn_path: config.geo_asn_path
         )
+        @url_resolver = url_resolver || Services::UrlResolver.new
       end
 
-      # @param target [String] a single IPv4/IPv6 address
+      # @param target [String] a single IPv4/IPv6 address or URL (converted to IP)
       # @param live [Boolean] opt-in network enrichment
       # @param refresh [Boolean] re-query even when a fresh cached answer exists
+      # @param source_url [String, nil] optional original URL when pre-resolved by caller
+      # @param resolved_ips [Array<String>, nil] optional full list of IPs resolved from source_url
       # @return [Spectre::Models::TriageResult]
-      def call(target, live: false, refresh: false)
+      def call(target, live: false, refresh: false, source_url: nil, resolved_ips: nil)
         started = monotonic_ms
-        indicator = Models::Indicator.parse(target)
-        raise UsageError, "triage takes a single IP address, got #{target.inspect}" if indicator.cidr?
+        indicator, url_origin, all_ips = parse_target(target, source_url: source_url, resolved_ips: resolved_ips)
 
         result = Models::TriageResult.new(
           indicator: indicator,
           geo: Models::GeoRecord.new,
-          mode: live ? :live : :offline
+          mode: live ? :live : :offline,
+          source_url: url_origin,
+          resolved_ips: all_ips
         )
+
+        if url_origin && all_ips.size > 1 && source_url.nil?
+          result.add_warning(
+            "URL #{url_origin} resolved to #{all_ips.size} IPs (#{all_ips.join(', ')}); " \
+            "triaged #{indicator} (use --all-ips to triage all)"
+          )
+        end
 
         warn_if_cache_empty(result)
         result.findings.concat(findings_for(indicator)) unless indicator.private?
@@ -54,6 +65,19 @@ module Spectre
       end
 
       private
+
+      def parse_target(target, source_url: nil, resolved_ips: nil)
+        indicator = Models::Indicator.parse(target)
+        raise UsageError, "triage takes a single IP address, got #{target.inspect}" if indicator.cidr?
+
+        [indicator, source_url, resolved_ips || []]
+      rescue InvalidIndicator
+        raise unless @url_resolver.url?(target)
+
+        ips = @url_resolver.resolve_all(target)
+        indicator = Models::Indicator.parse(ips.first)
+        [indicator, target.to_s.strip, ips]
+      end
 
       def findings_for(indicator)
         workspace.indicators.find_covering(indicator.to_s).map do |row|

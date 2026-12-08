@@ -27,4 +27,7 @@ module Spectre
   # Raised when a live enrichment (RDAP / DNS) fails. Live failures never abort
   # a triage: they are downgraded into warnings on the report.
   class EnrichmentError < Error; end
+
+  # Raised when a URL or hostname cannot be resolved to an IP address.
+  class ResolutionError < Error; end
 end

@@ -3,6 +3,8 @@
 require_relative "spectre/version"
 require_relative "spectre/errors"
 require_relative "spectre/config"
+require_relative "spectre/ui/theme"
+require_relative "spectre/ui/renderer"
 
 require_relative "spectre/models/indicator"
 require_relative "spectre/models/verdict"
@@ -20,6 +22,7 @@ require_relative "spectre/store/workspace"
 
 require_relative "spectre/services/http_client"
 require_relative "spectre/services/dns"
+require_relative "spectre/services/url_resolver"
 require_relative "spectre/services/geo_ip"
 
 require_relative "spectre/sources/base"
@@ -38,10 +41,12 @@ require_relative "spectre/report/json_report"
 require_relative "spectre/commands/base"
 require_relative "spectre/commands/sync"
 require_relative "spectre/commands/triage"
+require_relative "spectre/commands/resolve"
 require_relative "spectre/commands/db"
 require_relative "spectre/commands/geo"
 require_relative "spectre/commands/attack"
 require_relative "spectre/commands/sources"
+require_relative "spectre/commands/interactive"
 
 require_relative "spectre/service/mitre_enterprise_attack"
 
@@ -52,5 +57,17 @@ module Spectre
   #   Spectre.call(["triage", "1.2.3.4"]) # => exit status
   def self.call(argv, stdout: $stdout, stderr: $stderr)
     Application::Main.new(argv, stdout: stdout, stderr: stderr).call
+  end
+
+  # Convert a URL (or hostname) to its primary IP address.
+  #   Spectre.url_to_ip("https://example.com/path") # => "93.184.216.34"
+  def self.url_to_ip(url, resolver: nil)
+    Services::UrlResolver.url_to_ip(url, resolver: resolver)
+  end
+
+  # Convert a URL (or hostname) to all resolved IP addresses (IPv4 first).
+  #   Spectre.url_to_ips("https://example.com") # => ["93.184.216.34", ...]
+  def self.url_to_ips(url, resolver: nil)
+    Services::UrlResolver.url_to_ips(url, resolver: resolver)
   end
 end

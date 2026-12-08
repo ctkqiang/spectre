@@ -24,31 +24,67 @@ module Spectre
 
       def stats
         s = workspace.stats
-        say("  database   : #{s[:db_path]}")
-        say("  schema v   : #{s[:schema_version]}")
-        say("  feeds      : #{s[:feeds]}")
-        say("  indicators : #{s[:indicators]}")
-        say("  hits       : #{s[:hits]}")
-        say("  enrichment : #{s[:enrichment]} cached IP(s)")
-        say("  ATT&CK     : #{s[:attack_techniques]} techniques / #{s[:attack_groups]} groups")
         size = File.file?(config.db_path) ? File.size(config.db_path) : 0
-        say("  size       : #{format('%.1f', size / 1024.0)} KiB")
+
+        pairs = [
+          ["database", s[:db_path]],
+          ["schema v", s[:schema_version]],
+          ["feeds", s[:feeds]],
+          ["indicators", s[:indicators]],
+          ["hits", s[:hits]],
+          ["enrichment", "#{s[:enrichment]} cached IP(s)"],
+          ["ATT&CK", "#{s[:attack_techniques]} techniques / #{s[:attack_groups]} groups"],
+          ["size", ui.format_bytes(size)]
+        ]
+
+        say("")
+        say(ui.panel(ui.kv(pairs, indent: 0, label_width: 10),
+                     title: theme.paint("LOCAL CACHE STATS", :brand),
+                     border_style: :accent))
+
+        if s[:indicators].zero?
+          say("")
+          say(ui.hint("Cache is empty — run `spectre sync --all` to download keyless threat feeds."))
+        end
+        say("")
         0
       end
 
       def feeds
         rows = workspace.feeds.all
         if rows.empty?
-          say("  no feeds synced yet (run `spectre sync`)")
-          return
+          say("")
+          ui.callout("No feeds synced yet — run `spectre sync --all` to populate the cache.",
+                     title: "Empty Feed Registry", style: :info).each { |l| say(l) }
+          say("")
+          return 0
         end
 
-        say(format("  %-16s %-10s %-8s %-20s %s", "SOURCE", "STATUS", "COUNT", "LAST SYNC", "ERROR"))
-        rows.each do |f|
-          say(format("  %-16s %-10s %-8d %-20s %s",
-                     f.source_key, f.last_status || "-", f.last_count,
-                     f.last_sync_at || "-", f.last_error || "-"))
+        say("")
+        say(ui.section("Synced Feeds (#{rows.size})"))
+        say("")
+
+        table_rows = rows.map do |f|
+          status_kind = case f.last_status
+                        when "ok"    then :ok
+                        when "error" then :error
+                        else              :muted
+                        end
+          [
+            theme.paint(f.source_key, :bold_white),
+            ui.status_badge(f.last_status || "-", status_kind),
+            ui.format_number(f.last_count),
+            theme.paint(f.last_sync_at || "-", :muted),
+            f.last_error ? theme.paint(f.last_error, :red) : theme.paint("-", :muted)
+          ]
         end
+
+        ui.table(
+          ["SOURCE", "STATUS", "COUNT", "LAST SYNC", "ERROR"],
+          table_rows,
+          align: %i[left left right left left]
+        ).each { |l| say(l) }
+        say("")
         0
       end
 
@@ -62,7 +98,7 @@ module Spectre
         FileUtils.rm_f(config.db_path)
         FileUtils.rm_f("#{config.db_path}-wal")
         FileUtils.rm_f("#{config.db_path}-shm")
-        say("  removed #{config.db_path}")
+        say("  #{ui.status_badge('removed', :ok)} #{config.db_path}")
         0
       end
     end

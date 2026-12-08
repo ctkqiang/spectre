@@ -42,27 +42,27 @@ spectre triage 8.8.8.8 --live
 Example (offline):
 
 ```
-========================================================================
-  SPECTRE IR-OSINT TRIAGE
-  target : 35.210.235.16
-========================================================================
-   VERDICT: MALICIOUS
+  ╭─ SPECTRE TRIAGE ─────────────────────────────────────────────── ● OFFLINE ─╮
+  │ Target   : 35.210.235.16                                                   │
+  │ Verdict  : ✖ MALICIOUS                                                     │
+  │ Score    : ██████████████████████  100/100                                 │
+  ├────────────────────────────────────────────────────────────────────────────┤
+  │ Public IPv4 • no network queries • 0.42 ms • 2026-12-08 01:30:00 UTC       │
+  ╰────────────────────────────────────────────────────────────────────────────╯
 
-  Score      : 100/100
-  Mode       : offline (no network queries were made)
-  Private    : false
+  ▸ Assessment ─────────────────────────────────────────────────────────────────
+    ▸ 4 feed hit(s) across 4 source(s) -> 100/100
+    ▸ dominant source: et_compromised (+35)
+    ▸ categories: hostile, scanner, aggregated
 
-  Reasons
-    - 4 feed hit(s) across 4 source(s) -> 100/100
-    - dominant source: et_compromised (+35)
-    - categories: hostile, scanner, aggregated
+  ▸ Cached Feed Hits (4) ───────────────────────────────────────────────────────
 
-  Cached feed hits (4)
-    FEED             CATEGORY       WEIGHT   RAW    NOTE
-    et_compromised   hostile        35       -      et compromised
-    cins             scanner        25       -      cins badguy
-    blocklist_de     scanner        20       -      blocklist.de
-    ipsum            aggregated     21       6      6 blacklists
+    FEED            CATEGORY    WEIGHT  RAW  NOTE
+    ─────────────────────────────────────────────────────────
+    et_compromised  hostile        +35    -  et compromised
+    cins            scanner        +25    -  cins badguy
+    blocklist_de    scanner        +20    -  blocklist.de
+    ipsum           aggregated     +21    6  6 blacklists
 ```
 
 ## Commands
@@ -70,14 +70,16 @@ Example (offline):
 | Command | Purpose |
 | --- | --- |
 | `spectre sync [--all\|--source a,b] [--with-kb] [--force]` | Fetch and normalize keyless feeds into SQLite |
-| `spectre triage <ip> [...] [--live] [--refresh] [--format json] [--fail-on malicious]` | Correlate an IP against the local cache |
+| `spectre triage <ip\|url> [...] [--all-ips] [--live] [--refresh] [--compact] [--format json] [--fail-on malicious]` | Correlate IP(s) or URL(s) against the local cache (URLs are converted to IP) |
+| `spectre resolve <url> [...] [--all] [--format json]` | Convert URL(s) or hostname(s) to IP address(es) |
 | `spectre sources` | List sources, weights and last sync time |
 | `spectre db stats\|feeds\|path\|reset --yes` | Inspect / maintain the local cache |
 | `spectre geo status\|import\|download` | Manage local MaxMind `.mmdb` files |
 | `spectre attack stats\|search\|show\|group` | Query the cached MITRE ATT&CK knowledge base |
+| `spectre interactive` (or `-i` / `menu`) | Guided interactive terminal menu |
 
 Global options: `--data-dir DIR` (default `./data`, env `SPECTRE_DATA_DIR`),
-`--timeout N`, `-v`, `-h`.
+`--timeout N`, `--color` / `--no-color`, `-i`, `-v`, `-h`.
 
 Exit codes: `0` success, `1` runtime error, `2` usage error. With
 `--fail-on <low|suspicious|malicious>` a triage that reaches the threshold

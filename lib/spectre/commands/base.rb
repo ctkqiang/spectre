@@ -8,13 +8,16 @@ module Spectre
     # through the constructor so the whole CLI can be driven from tests without
     # touching real stdout or the real data directory.
     class Base
-      attr_reader :config, :stdout, :stderr, :options
+      attr_reader :config, :stdout, :stderr, :stdin, :options, :theme, :ui
 
-      def initialize(config:, stdout: $stdout, stderr: $stderr, options: {})
+      def initialize(config:, stdout: $stdout, stderr: $stderr, stdin: $stdin, options: {})
         @config = config
         @stdout = stdout
         @stderr = stderr
+        @stdin = stdin
         @options = options
+        @theme = UI::Theme.new(io: stdout, color: options[:color])
+        @ui = UI::Renderer.new(theme: @theme)
       end
 
       # @return [Integer] process exit status
@@ -33,7 +36,9 @@ module Spectre
       end
 
       def warn(message)
-        stderr.puts("spectre: #{message}")
+        err_theme = UI::Theme.new(io: stderr, color: options[:color])
+        prefix = err_theme.paint("spectre:", :bold_yellow)
+        stderr.puts("#{prefix} #{message}")
       end
 
       def error!(message)

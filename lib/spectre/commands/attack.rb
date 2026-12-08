@@ -25,14 +25,25 @@ module Spectre
       def stats
         s = workspace.attack.stats
         if s[:techniques].zero?
-          say("  ATT&CK knowledge base is empty — run `spectre sync --source mitre_attack`")
+          say("")
+          ui.callout("ATT&CK knowledge base is empty — run `spectre sync --source mitre_attack` to download it.",
+                     title: "MITRE ATT&CK Not Synced", style: :info).each { |l| say(l) }
+          say("")
           return 0
         end
 
-        say("  techniques : #{s[:techniques]}")
-        say("  groups     : #{s[:groups]}")
-        say("  mappings   : #{s[:mappings]}")
-        say("  references : #{s[:references]}")
+        pairs = [
+          ["techniques", ui.format_number(s[:techniques])],
+          ["groups", ui.format_number(s[:groups])],
+          ["mappings", ui.format_number(s[:mappings])],
+          ["references", ui.format_number(s[:references])]
+        ]
+
+        say("")
+        say(ui.panel(ui.kv(pairs, indent: 0, label_width: 10),
+                     title: theme.paint("MITRE ATT&CK KNOWLEDGE BASE", :brand),
+                     border_style: :magenta))
+        say("")
         0
       end
 
@@ -42,23 +53,38 @@ module Spectre
 
         result = workspace.attack.search(query)
         if result[:techniques].empty? && result[:groups].empty?
-          say("  no match for #{query.inspect}")
+          say("")
+          ui.callout("no match for #{query.inspect} in the local ATT&CK cache.",
+                     style: :info).each { |l| say(l) }
+          say("")
           return 0
         end
 
+        say("")
         unless result[:techniques].empty?
-          say("  Techniques")
-          result[:techniques].each do |t|
-            cves = t["cves"] && !t["cves"].empty? ? " [#{t['cves']}]" : ""
-            say(format("    %-12s %-45s (%s)%s", short_id(t["id"]), t["name"], t["tactic"] || "-", cves))
+          say(ui.section("Techniques (#{result[:techniques].size})"))
+          say("")
+          rows = result[:techniques].map do |t|
+            cves = t["cves"] && !t["cves"].empty? ? theme.paint(t["cves"], :yellow) : theme.paint("-", :muted)
+            [
+              theme.paint(short_id(t["id"]), :bold_cyan),
+              theme.paint(t["name"], :bold_white),
+              theme.paint(t["tactic"] || "-", :magenta),
+              cves
+            ]
           end
+          ui.table(%w[ID NAME TACTIC CVES], rows).each { |l| say(l) }
+          say("")
         end
 
         unless result[:groups].empty?
-          say("  Groups")
-          result[:groups].each do |g|
-            say(format("    %-12s %s", short_id(g["id"]), g["name"]))
+          say(ui.section("Threat Groups (#{result[:groups].size})"))
+          say("")
+          rows = result[:groups].map do |g|
+            [theme.paint(short_id(g["id"]), :bold_yellow), theme.paint(g["name"], :bold_white)]
           end
+          ui.table(%w[ID GROUP], rows).each { |l| say(l) }
+          say("")
         end
         0
       end
@@ -70,18 +96,25 @@ module Spectre
         t = workspace.attack.technique(id)
         error!("technique #{id.inspect} not found in the local cache") unless t
 
-        say("  id          : #{t['id']}")
-        say("  name        : #{t['name']}")
-        say("  tactic      : #{t['tactic']}")
-        say("  platform    : #{t['platform']}")
-        say("  subtechnique: #{t['is_subtechnique'] == 1}")
-        say("  url         : #{t['url']}")
         groups = workspace.attack.groups_for_technique(t["id"])
-        unless groups.empty?
-          say("  used by     : #{groups.map { |g| g['name'] }.join(', ')}")
-        end
+        pairs = [
+          ["id", theme.paint(t["id"], :bold_cyan)],
+          ["name", theme.paint(t["name"], :bold_white)],
+          ["tactic", theme.paint(t["tactic"], :magenta)],
+          ["platform", t["platform"]],
+          ["subtechnique", t["is_subtechnique"] == 1 ? "yes" : "no"],
+          ["url", theme.paint(t["url"], :underline, :cyan)],
+          ["used by", groups.empty? ? nil : groups.map { |g| g["name"] }.join(", ")]
+        ]
+
         say("")
-        say(wrap(t["description"].to_s, 66))
+        say(ui.panel(ui.kv(pairs, indent: 0, label_width: 12),
+                     title: theme.paint("ATT&CK TECHNIQUE", :brand),
+                     border_style: :magenta))
+        say("")
+        say(ui.section("Description"))
+        ui.wrap(t["description"].to_s, indent: 4).each { |l| say(l) }
+        say("")
         0
       end
 
@@ -93,20 +126,29 @@ module Spectre
         error!("group #{id.inspect} not found in the local cache") unless g
 
         techniques = workspace.attack.techniques_for_group(g["id"])
-        say("  #{g['name']} (#{g['id']})")
-        say("  techniques (#{techniques.size})")
-        techniques.each do |t|
-          say(format("    %-12s %s", short_id(t["id"]), t["name"]))
+        say("")
+        say(ui.panel(
+              [
+                "#{theme.paint('Name :', :muted)} #{theme.paint(g['name'], :bold_white)}",
+                "#{theme.paint('ID   :', :muted)} #{theme.paint(g['id'], :muted)}",
+                "#{theme.paint('Techs:', :muted)} #{techniques.size} mapped technique(s)"
+              ],
+              title: theme.paint("THREAT GROUP", :brand),
+              border_style: :yellow
+            ))
+        say("")
+        unless techniques.empty?
+          rows = techniques.map do |t|
+            [theme.paint(short_id(t["id"]), :bold_cyan), t["name"]]
+          end
+          ui.table(%w[ID TECHNIQUE], rows).each { |l| say(l) }
+          say("")
         end
         0
       end
 
       def short_id(id)
         id.to_s.split("--").last.to_s[0, 12]
-      end
-
-      def wrap(text, width)
-        text.gsub(/\s+/, " ").scan(/.{1,#{width}}(?:\s|$)/).map { |l| "  #{l.strip}" }.join("\n")
       end
     end
   end
