@@ -6,24 +6,43 @@ module Spectre
     class Sources < Base
       def run(_argv)
         say("")
-        say("  #{rule('Data sources')}")
+        say(ui.section("Threat Intelligence Sources (#{::Spectre::Sources::Registry.all.size})"))
         say("")
 
-        rows = ::Spectre::Sources::Registry.all.map do |source|
-          feed = workspace.feeds.find(source.key)
-          synced = !feed&.last_sync_at.nil?
-          status = synced ? painter.call(UI::DOT, :green) : painter.call(UI::RING, :bright_black)
-          [status, source.key, source.kind.to_s, source.weight.to_s,
-           synced ? feed.last_sync_at.to_s : painter.call("never", :bright_black),
-           UI.truncate(source.url, url_budget)]
+        ::Spectre::Sources::Registry.all.group_by(&:group).each do |group_name, sources|
+          say("  #{theme.paint(group_name, :bold_cyan)}")
+          rows = sources.map do |source|
+            feed = workspace.feeds.find(source.key)
+            fmt_style = source.kind == :stix ? :magenta : :cyan
+            sync_cell = if feed&.last_sync_at
+                          ui.status_badge(feed.last_sync_at, feed.last_status == "error" ? :error : :ok)
+                        else
+                          ui.status_badge("never", :muted)
+                        end
+            weight_cell = source.weight.positive? ? theme.paint("+#{source.weight}", :yellow) : theme.paint("-", :muted)
+
+            [
+              theme.paint(source.key, :bold_white),
+              theme.paint(source.format.to_s.upcase, fmt_style),
+              source.ioc_types.map(&:to_s).join(", "),
+              theme.paint(source.frequency.to_s, :muted),
+              weight_cell,
+              sync_cell,
+              theme.paint(source.url, :muted)
+            ]
+          end
+
+          ui.table(
+            ["KEY", "FORMAT", "IOC TYPES", "FREQ", "WEIGHT", "LAST SYNC", "URL"],
+            rows,
+            align: %i[left left left left right left left],
+            indent: 4
+          ).each { |l| say(l) }
+          say("")
         end
 
-        UI.table(["", "KEY", "KIND", "WEIGHT", "LAST SYNC", "URL"], rows,
-                 painter: painter,
-                 aligns: %i[left left left right left left]).each { |line| say("  #{line}") }
-
+        say(ui.hint("Run `spectre sync --all` to sync all indicator/IOC feeds (add `--with-kb` for MITRE ATT&CK)."))
         say("")
-        say("  #{painter.call(UI::ARROW, :cyan)} sync all indicator feeds: spectre sync --all")
         0
       ensure
         @workspace&.close

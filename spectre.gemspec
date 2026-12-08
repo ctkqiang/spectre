@@ -37,6 +37,7 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "sqlite3", "~> 1.7"
   spec.add_dependency "maxminddb", "~> 0.1"
+  spec.add_dependency "csv", "~> 3.0"
 
   spec.add_development_dependency "minitest", "~> 5.16"
   spec.add_development_dependency "rake", "~> 13.0"

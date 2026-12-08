@@ -12,7 +12,11 @@ module Spectre
              url: "https://www.spamhaus.org/drop/drop.txt",
              kind: :cidr,
              category: :hijack,
-             weight: 30
+             weight: 30,
+             group: "Scanner & Edge Blocklists",
+             format: :txt,
+             ioc_types: %i[cidr],
+             frequency: "Daily"
 
       def parse(body)
         parse_cidr_lines(body)
@@ -48,7 +52,11 @@ module Spectre
              url: "https://www.spamhaus.org/drop/dropv6.txt",
              kind: :cidr,
              category: :hijack,
-             weight: 30
+             weight: 30,
+             group: "Scanner & Edge Blocklists",
+             format: :txt,
+             ioc_types: %i[cidr],
+             frequency: "Daily"
     end
   end
 end

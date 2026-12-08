@@ -12,7 +12,11 @@ module Spectre
              url: "https://raw.githubusercontent.com/stamparm/ipsum/master/ipsum.txt",
              kind: :ip,
              category: :aggregated,
-             weight: 20
+             weight: 20,
+             group: "Multi-Type Aggregators",
+             format: :txt,
+             ioc_types: %i[ip],
+             frequency: "Daily"
 
       def parse(body)
         body.each_line.filter_map do |line|
@@ -42,7 +46,11 @@ module Spectre
              url: "https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_level1.netset",
              kind: :cidr,
              category: :hostile,
-             weight: 15
+             weight: 15,
+             group: "Scanner & Edge Blocklists",
+             format: :txt,
+             ioc_types: %i[cidr],
+             frequency: "Daily"
 
       def parse(body)
         body.each_line.filter_map do |line|

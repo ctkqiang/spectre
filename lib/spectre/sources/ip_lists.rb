@@ -9,7 +9,11 @@ module Spectre
              url: "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
              kind: :ip,
              category: :c2,
-             weight: 45
+             weight: 45,
+             group: "C2 & Botnet Infrastructure",
+             format: :txt,
+             ioc_types: %i[ip],
+             frequency: "Hourly"
 
       def parse(body)
         parse_ipv4_list(body, note: "feodo c2")
@@ -19,11 +23,15 @@ module Spectre
     # Emerging Threats — compromised hosts (Proofpoint, keyless).
     class EmergingThreats < Base
       source key: "et_compromised",
-             name: "ET Compromised IPs",
+             name: "Emerging Threats Compromised IPs",
              url: "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
              kind: :ip,
              category: :hostile,
-             weight: 35
+             weight: 35,
+             group: "Scanner & Edge Blocklists",
+             format: :txt,
+             ioc_types: %i[ip],
+             frequency: "Daily"
 
       def parse(body)
         parse_ipv4_list(body, note: "et compromised")
@@ -37,7 +45,11 @@ module Spectre
              url: "https://cinsscore.com/list/ci-badguys.txt",
              kind: :ip,
              category: :scanner,
-             weight: 25
+             weight: 25,
+             group: "Scanner & Edge Blocklists",
+             format: :txt,
+             ioc_types: %i[ip],
+             frequency: "Daily"
 
       def parse(body)
         parse_ipv4_list(body, note: "cins badguy")
@@ -51,7 +63,11 @@ module Spectre
              url: "https://list.blocklist.de/lists/all.txt",
              kind: :ip,
              category: :scanner,
-             weight: 20
+             weight: 20,
+             group: "Scanner & Edge Blocklists",
+             format: :txt,
+             ioc_types: %i[ip],
+             frequency: "Hourly"
 
       def parse(body)
         parse_ipv4_list(body, note: "blocklist.de")
@@ -65,7 +81,11 @@ module Spectre
              url: "https://check.torproject.org/torbulkexitlist",
              kind: :ip,
              category: :anonymizer,
-             weight: 12
+             weight: 12,
+             group: "Scanner & Edge Blocklists",
+             format: :txt,
+             ioc_types: %i[ip],
+             frequency: "Hourly"
 
       def parse(body)
         parse_ipv4_list(body, note: "tor exit")

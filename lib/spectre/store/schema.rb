@@ -29,6 +29,26 @@ module Spectre
         end
       end
 
+      def apply_v2
+        @db.transaction do
+          iocs
+          ioc_hits
+        end
+      end
+
+      def apply_v3
+        @db.transaction do
+          allowlist
+          custom_feeds
+          cases
+          case_items
+          case_notes
+          watchlist
+          triage_history
+          live_enrichment_kv
+        end
+      end
+
       private
 
       def feeds
@@ -158,6 +178,161 @@ module Spectre
             external_id TEXT NOT NULL DEFAULT '',
             url         TEXT,
             PRIMARY KEY (object_id, source, external_id)
+          )
+        SQL
+      end
+
+      def iocs
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS iocs (
+            id         INTEGER PRIMARY KEY,
+            ioc_type   TEXT    NOT NULL,
+            value      TEXT    NOT NULL,
+            first_seen TEXT    NOT NULL DEFAULT (datetime('now')),
+            last_seen  TEXT    NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (ioc_type, value)
+          )
+        SQL
+        @db.run("CREATE INDEX IF NOT EXISTS idx_iocs_value ON iocs (value)")
+        @db.run("CREATE INDEX IF NOT EXISTS idx_iocs_type_value ON iocs (ioc_type, value)")
+      end
+
+      def ioc_hits
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS ioc_hits (
+            ioc_id     INTEGER NOT NULL REFERENCES iocs(id)  ON DELETE CASCADE,
+            feed_id    INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+            raw_score  INTEGER,
+            note       TEXT,
+            first_seen TEXT    NOT NULL DEFAULT (datetime('now')),
+            last_seen  TEXT    NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (ioc_id, feed_id)
+          )
+        SQL
+        @db.run("CREATE INDEX IF NOT EXISTS idx_ioc_hits_feed ON ioc_hits (feed_id)")
+      end
+
+      def allowlist
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS allowlist (
+            id         INTEGER PRIMARY KEY,
+            ioc_type   TEXT    NOT NULL,
+            value      TEXT    NOT NULL,
+            reason     TEXT,
+            added_by   TEXT,
+            created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (ioc_type, value)
+          )
+        SQL
+        @db.run("CREATE INDEX IF NOT EXISTS idx_allowlist_type_value ON allowlist (ioc_type, value)")
+      end
+
+      def custom_feeds
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS custom_feeds (
+            id         INTEGER PRIMARY KEY,
+            source_key TEXT    NOT NULL UNIQUE,
+            name       TEXT    NOT NULL,
+            location   TEXT    NOT NULL,
+            format     TEXT    NOT NULL DEFAULT 'txt',
+            ioc_type   TEXT    NOT NULL DEFAULT 'auto',
+            category   TEXT    NOT NULL DEFAULT 'hostile',
+            weight     INTEGER NOT NULL DEFAULT 30,
+            enabled    INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+          )
+        SQL
+      end
+
+      def cases
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS cases (
+            id          INTEGER PRIMARY KEY,
+            case_key    TEXT    NOT NULL UNIQUE,
+            title       TEXT    NOT NULL,
+            status      TEXT    NOT NULL DEFAULT 'open',
+            severity    TEXT    NOT NULL DEFAULT 'medium',
+            description TEXT,
+            tags        TEXT,
+            created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+            updated_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+          )
+        SQL
+      end
+
+      def case_items
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS case_items (
+            id          INTEGER PRIMARY KEY,
+            case_id     INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+            ioc_type    TEXT    NOT NULL,
+            value       TEXT    NOT NULL,
+            verdict     TEXT,
+            score       INTEGER NOT NULL DEFAULT 0,
+            result_json TEXT,
+            note        TEXT,
+            added_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (case_id, ioc_type, value)
+          )
+        SQL
+        @db.run("CREATE INDEX IF NOT EXISTS idx_case_items_case ON case_items (case_id)")
+      end
+
+      def case_notes
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS case_notes (
+            id         INTEGER PRIMARY KEY,
+            case_id    INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+            body       TEXT    NOT NULL,
+            author     TEXT,
+            created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+          )
+        SQL
+        @db.run("CREATE INDEX IF NOT EXISTS idx_case_notes_case ON case_notes (case_id)")
+      end
+
+      def watchlist
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS watchlist (
+            id              INTEGER PRIMARY KEY,
+            ioc_type        TEXT    NOT NULL,
+            value           TEXT    NOT NULL,
+            label           TEXT,
+            last_verdict    TEXT    NOT NULL DEFAULT 'unknown',
+            last_score      INTEGER NOT NULL DEFAULT 0,
+            last_hits       INTEGER NOT NULL DEFAULT 0,
+            last_checked_at TEXT,
+            created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (ioc_type, value)
+          )
+        SQL
+      end
+
+      def triage_history
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS triage_history (
+            id         INTEGER PRIMARY KEY,
+            ioc_type   TEXT    NOT NULL,
+            value      TEXT    NOT NULL,
+            verdict    TEXT    NOT NULL,
+            score      INTEGER NOT NULL DEFAULT 0,
+            hits_count INTEGER NOT NULL DEFAULT 0,
+            feeds      TEXT,
+            mode       TEXT    NOT NULL DEFAULT 'offline',
+            triaged_at TEXT    NOT NULL DEFAULT (datetime('now'))
+          )
+        SQL
+        @db.run("CREATE INDEX IF NOT EXISTS idx_triage_history_val ON triage_history (value, triaged_at)")
+      end
+
+      def live_enrichment_kv
+        @db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS live_enrichment_kv (
+            target       TEXT NOT NULL,
+            kind         TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            fetched_at   TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (target, kind)
           )
         SQL
       end

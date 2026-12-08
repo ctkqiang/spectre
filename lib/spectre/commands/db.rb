@@ -26,21 +26,37 @@ module Spectre
         s = workspace.stats
         size = File.file?(config.db_path) ? File.size(config.db_path) : 0
 
-        rows = [
-          ["path", config.db_path],
-          ["schema", "v#{s[:schema_version]}"],
-          ["feeds", s[:feeds].to_s],
-          ["indicators", format_number(s[:indicators])],
-          ["hits", format_number(s[:hits])],
+        iocs_detail = "#{s[:iocs]} (#{s[:ioc_hits]} hits)"
+        if s[:iocs_by_type] && !s[:iocs_by_type].empty?
+          breakdown = s[:iocs_by_type].map { |k, v| "#{k}:#{v}" }.join(", ")
+          iocs_detail = "#{iocs_detail} [#{breakdown}]"
+        end
+
+        pairs = [
+          ["database", s[:db_path]],
+          ["schema v", s[:schema_version]],
+          ["feeds", "#{s[:feeds]} (#{s[:custom_feeds]} custom)"],
+          ["indicators", s[:indicators]],
+          ["hits", s[:hits]],
+          ["iocs", iocs_detail],
+          ["allowlist", s[:allowlist]],
+          ["cases", s[:cases]],
+          ["watchlist", s[:watchlist]],
+          ["history", "#{s[:triage_history]} triage snapshot(s)"],
           ["enrichment", "#{s[:enrichment]} cached IP(s)"],
-          ["att&ck", "#{s[:attack_techniques]} techniques / #{s[:attack_groups]} groups"],
-          ["size", human_size(size)]
+          ["ATT&CK", "#{s[:attack_techniques]} techniques / #{s[:attack_groups]} groups"],
+          ["size", ui.format_bytes(size)]
         ]
 
         say("")
-        say("  #{rule('Local cache')}")
-        say("")
-        UI.kv(rows, painter: painter).each { |line| say("    #{line}") }
+        say(ui.panel(ui.kv(pairs, indent: 0, label_width: 10),
+                     title: theme.paint("LOCAL CACHE STATS", :brand),
+                     border_style: :accent))
+
+        if s[:indicators].zero?
+          say("")
+          say(ui.hint("Cache is empty — run `spectre sync --all` to download keyless threat feeds."))
+        end
         say("")
         0
       end
@@ -48,25 +64,37 @@ module Spectre
       def feeds
         rows = workspace.feeds.all
         if rows.empty?
-          say("  #{painter.call(UI::WARN, :yellow)} no feeds synced yet (run `spectre sync`)")
+          say("")
+          ui.callout("No feeds synced yet — run `spectre sync --all` to populate the cache.",
+                     title: "Empty Feed Registry", style: :info).each { |l| say(l) }
+          say("")
           return 0
         end
 
         say("")
-        say("  #{rule('Feed status')}")
+        say(ui.section("Synced Feeds (#{rows.size})"))
         say("")
+
         table_rows = rows.map do |f|
-          status = case f.last_status
-                   when "ok"    then painter.call(UI::OK, :green)
-                   when "error" then painter.call(UI::FAIL, :red)
-                   else painter.call(f.last_status || "-", :bright_black)
-                   end
-          [f.source_key, status, format_number(f.last_count),
-           f.last_sync_at || "-", f.last_error || "-"]
+          status_kind = case f.last_status
+                        when "ok"    then :ok
+                        when "error" then :error
+                        else              :muted
+                        end
+          [
+            theme.paint(f.source_key, :bold_white),
+            ui.status_badge(f.last_status || "-", status_kind),
+            ui.format_number(f.last_count),
+            theme.paint(f.last_sync_at || "-", :muted),
+            f.last_error ? theme.paint(f.last_error, :red) : theme.paint("-", :muted)
+          ]
         end
-        UI.table(["SOURCE", "STATUS", "COUNT", "LAST SYNC", "ERROR"], table_rows,
-                 painter: painter,
-                 aligns: %i[left left right left left]).each { |line| say("  #{line}") }
+
+        ui.table(
+          ["SOURCE", "STATUS", "COUNT", "LAST SYNC", "ERROR"],
+          table_rows,
+          align: %i[left left right left left]
+        ).each { |l| say(l) }
         say("")
         0
       end
@@ -81,7 +109,7 @@ module Spectre
         FileUtils.rm_f(config.db_path)
         FileUtils.rm_f("#{config.db_path}-wal")
         FileUtils.rm_f("#{config.db_path}-shm")
-        say("  #{painter.call(UI::OK, :green)} removed #{config.db_path}")
+        say("  #{ui.status_badge('removed', :ok)} #{config.db_path}")
         0
       end
 

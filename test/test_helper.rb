@@ -35,8 +35,8 @@ module SpectreTestHelpers
     feed
   end
 
-  def hostile_source(key: "test_feed")
+  def hostile_source(key: "test_feed", weight: 40)
     FakeSource.new(key: key, name: "Test Feed", url: "https://example.invalid/list.txt",
-                           kind: :ip, category: :hostile, weight: 40)
+                   kind: :ip, category: :hostile, weight: weight)
   end
 end

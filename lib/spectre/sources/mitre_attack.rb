@@ -14,7 +14,11 @@ module Spectre
              url: "https://raw.githubusercontent.com/mitre/cti/master/enterprise-attack/enterprise-attack.json",
              kind: :stix,
              category: :knowledge,
-             weight: 0
+             weight: 0,
+             group: "Knowledge Base",
+             format: :stix,
+             ioc_types: %i[stix],
+             frequency: "Quarterly"
 
       TECHNIQUE  = "attack-pattern".freeze
       GROUP      = "intrusion-set".freeze
