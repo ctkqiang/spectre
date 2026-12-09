@@ -2,6 +2,22 @@
 
 ### Added
 
+- **Red-team console theme** across every human-facing surface: a block-letter
+  `SPECTRE` ASCII banner (real terminals, ≥ 60 columns only), a white-on-red
+  `RED TEAM OPS` pill, a `[0 API KEYS] [NO TELEMETRY] [NO SOCKETS UNLESS
+  --live]` capability strip, and new `☠ ⚑ ❯ ▮` ops glyphs with plain-ASCII
+  fallbacks. Verdict and status colours stay semantic.
+- Interactive TUI (`spectre interactive` / `tui` / `menu` / `-i`) restyled as
+  an ops console: `RED TEAM // INTERACTIVE MODE` status panel, red `⚑ [n]` menu
+  keys, a red-team boot banner, and a `❯` prompt with a ready line.
+- README "Red Team console (UI & TUI)" section documenting the theme, a full
+  TUI transcript, and the colour/banner controls table.
+
+### Changed
+
+- Console chrome moved from cyan to red: `brand` / `accent` styles are now
+  bold bright-red, panel and section titles, rules, `--help` command names,
+  and the `OFFLINE` badge are red, and `LIVE` renders white-on-red.
 - Modern static-TUI output (`Spectre::UI`): rounded header panels,
   rule-titled sections, verdict pills, score bars, Unicode-aligned tables
   and status glyphs (`✓ ✗ ○ ⚠ ● ▸ →`) across `triage`, `sync`, `sources`,

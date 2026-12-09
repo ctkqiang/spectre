@@ -379,7 +379,7 @@ module Spectre
         say("")
 
         ::Spectre::Sources::Registry.all.group_by(&:group).each do |group_name, sources|
-          say("  #{theme.paint(group_name, :bold_cyan)}")
+          say("  #{theme.paint(group_name, :bold_red)}")
           rows = sources.map do |source|
             kind_style = source.kind == :stix ? :magenta : :cyan
             [

@@ -3,7 +3,26 @@
 module Spectre
   module UI
     # High-level layout primitives for modern, readable terminal output.
+    #
+    # Visual language is the red-team console: a block-letter SPECTRE banner on
+    # real terminals, blood-red section chrome, and an ops capability strip.
     class Renderer
+      # Slim 4x5 block-letter font used by the red-team banner.
+      BANNER_FONT = {
+        "S" => ["▄▄▄▄", "█   ", "▄▄▄▄", "   █", "▄▄▄▄"],
+        "P" => ["▄▄▄▄", "█  █", "▄▄▄▄", "█   ", "█   "],
+        "E" => ["▄▄▄▄", "█   ", "▄▄▄▄", "█   ", "▄▄▄▄"],
+        "C" => ["▄▄▄▄", "█   ", "█   ", "█   ", "▄▄▄▄"],
+        "T" => ["▄▄▄▄", " ▄█ ", " ▄█ ", " ▄█ ", " ▄█ "],
+        "R" => ["▄▄▄▄", "█  █", "▄▄▄▄", "█ ▄ ", "█  █"],
+        "O" => ["▄▄▄▄", "█  █", "█  █", "█  █", "▄▄▄▄"],
+        "N" => ["█  █", "██ █", "█ ██", "█  █", "█  █"],
+        "D" => ["▄▄▄ ", "█  █", "█  █", "█  █", "▄▄▄ "]
+      }.freeze
+
+      # Top-to-bottom ink gradient for the banner rows.
+      BANNER_INK = %i[bold_red bold_red red red blood].freeze
+
       attr_reader :theme
 
       def initialize(theme: Theme.new)
@@ -14,22 +33,47 @@ module Spectre
 
       def brand_header(title: "SPECTRE", subtitle: "offline-first incident response OSINT triage")
         g = ->(k) { t.glyph(k) }
-        badge = t.paint("#{g.call(:live)} #{title}", :bold_white, :brand)
+        badge = t.paint("#{g.call(:skull)} #{title}", :bold_white, :brand)
         ver = t.paint("v#{Spectre::VERSION}", :muted)
+        ops = t.paint(" RED TEAM OPS ", :ops)
         sub = t.paint(subtitle, :muted)
+        strip = [
+          t.paint("[0 API KEYS]", :bold_red),
+          t.paint("[NO TELEMETRY]", :bold_red),
+          t.paint("[NO SOCKETS UNLESS --live]", :bold_red)
+        ].join(" ")
         rule = t.paint(g.call(:h) * (t.width - 2), :muted)
 
-        [
-          "  #{badge}  #{ver}",
-          "  #{sub}",
-          "  #{rule}"
-        ].join("\n")
+        out = banner(title) || []
+        out << "  #{badge}  #{ver}  #{ops}".rstrip
+        out << "  #{sub}"
+        out << "  #{strip}"
+        out << "  #{rule}"
+        out.join("\n")
+      end
+
+      # Block-letter wordmark — real terminals only (never in pipes or tests),
+      # so redirected output stays parseable. Words the font cannot draw in
+      # full render no banner at all rather than a partial one.
+      def banner(word = "SPECTRE")
+        return nil unless t.tty? && t.width >= 60
+
+        chars = word.to_s.upcase.each_char.to_a
+        return nil if chars.empty?
+
+        glyphs = chars.map { |ch| BANNER_FONT[ch] }
+        return nil if glyphs.any?(&:nil?)
+
+        Array.new(5) do |row|
+          art = glyphs.map { |glyph| glyph[row] }.join(" ").rstrip
+          "  #{t.paint(art, BANNER_INK[row])}"
+        end
       end
 
       def section(title, indent: 2)
         pad = " " * indent
         bullet = t.paint(t.glyph(:bullet), :accent)
-        label = t.paint(title, :bold_white)
+        label = t.paint(title, :bold_red)
         used = indent + 2 + t.visible_length(title) + 1
         rem = [t.width - used, 6].max
         line = t.paint(t.glyph(:h) * rem, :muted)

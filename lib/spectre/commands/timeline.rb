@@ -115,7 +115,7 @@ module Spectre
         say("")
 
         unless report[:feed_observations].empty?
-          say("  #{theme.paint('Feed Observations', :bold_cyan)}")
+          say("  #{theme.paint('Feed Observations', :bold_red)}")
           rows = report[:feed_observations].map do |o|
             [theme.paint(o[:feed], :bold_white), o[:first_seen].to_s, o[:last_seen].to_s, o[:note].to_s]
           end
@@ -141,7 +141,7 @@ module Spectre
         if report[:triage_snapshots].empty?
           say("  #{theme.paint('No recorded triage history yet for this target.', :muted)}")
         else
-          say("  #{theme.paint("Triage Snapshots (#{report[:triage_snapshots].size})", :bold_cyan)}")
+          say("  #{theme.paint("Triage Snapshots (#{report[:triage_snapshots].size})", :bold_red)}")
           rows = report[:triage_snapshots].map do |s|
             [s["triaged_at"], s["mode"], ui.verdict_badge(s["verdict"]), "#{s['score']}/100", s["feeds"].to_s]
           end

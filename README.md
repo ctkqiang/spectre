@@ -1,6 +1,6 @@
 # Spectre
 
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE.txt) [![Ruby](https://img.shields.io/badge/ruby-3.2%2B-e0115f)](#requirements) [![Tests](https://img.shields.io/badge/tests-104%20passing-brightgreen)](#building-and-testing) [![Offline](https://img.shields.io/badge/triage-offline%20by%20default-2ea44f)](#offline-first-architecture)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE.txt) [![Ruby](https://img.shields.io/badge/ruby-3.2%2B-e0115f)](#requirements) [![Tests](https://img.shields.io/badge/tests-104%20passing-brightgreen)](#building-and-testing) [![Offline](https://img.shields.io/badge/triage-offline%20by%20default-2ea44f)](#offline-first-architecture) [![Console](https://img.shields.io/badge/console-red%20team%20ops-b30000)](#red-team-console-ui--tui)
 
 **Offline-first Incident Response OSINT triage CLI.**
 
@@ -17,6 +17,10 @@ you a verdict in **sub-millisecond** time.
 * **Live is opt-in.** RDAP, reverse DNS and Team Cymru ASN lookups run only
   with `--live`, and their answers are cached so they run once per IP.
 * **Ruby 3.2+**, standard library plus three gems (`sqlite3`, `maxminddb`, `csv`).
+* **Red-team console UI.** Every human-facing command, `--help`, and the
+  interactive TUI are dressed as a black-and-red ops console — block-letter
+  banner, blood-red chrome, ops capability strip — with verdict colours kept
+  semantic so `malicious` never reads as decoration.
 
 ## Overview
 
@@ -125,7 +129,65 @@ Example (offline):
     ipsum           aggregated     +21    6  6 blacklists
 ```
 
-Colour and box-drawing glyphs appear only on a real terminal — pipes, `NO_COLOR` and `--no-color` get the same layout as clean text.
+Colour, box-drawing glyphs and the ASCII banner appear only on a real terminal — pipes, `NO_COLOR` and `--no-color` get the same layout as clean text.
+
+## Red Team console (UI & TUI)
+
+Everything spectre prints for humans is dressed as a red-team ops console: a block-letter `SPECTRE` banner, blood-red panel chrome and section rules, a `[0 API KEYS] [NO TELEMETRY] [NO SOCKETS UNLESS --live]` capability strip, and red `⚑ [1]…⚑ [8]` menu keys. Verdict and status colours stay semantic — `malicious` is white-on-red, `suspicious` amber, `clean` green, `OFFLINE` red — so the theme never disguises what a result actually means.
+
+Launch the guided workspace with any of:
+
+```bash
+spectre interactive   # aliases: tui, menu
+spectre -i
+```
+
+```
+  ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄
+  █    █  █ █    █     ▄█  █  █ █
+  ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ █     ▄█  ▄▄▄▄ ▄▄▄▄
+     █ █    █    █     ▄█  █ ▄  █
+  ▄▄▄▄ █    ▄▄▄▄ ▄▄▄▄  ▄█  █  █ ▄▄▄▄
+  ☠ SPECTRE  v0.1.0   RED TEAM OPS
+  offline-first incident response OSINT triage
+  [0 API KEYS] [NO TELEMETRY] [NO SOCKETS UNLESS --live]
+  ──────────────────────────────────────────────────────────────────────────────
+
+  ⚑ RED TEAM OPS — offline by default; no packet leaves this box unless you pass --live.
+
+  ╭─ RED TEAM // INTERACTIVE MODE ───────────────────────────────── ● OFFLINE ─╮
+  │ Cache   : ✔ 152,722 IPs + 0 IOCs (10 feeds)                                │
+  │ GeoIP   : ✔ City + ASN ready                                               │
+  │ ATT&CK  : ✔ 867 techniques                                                 │
+  │ IR      : ○ 0 cases • 0 watched • 0 allowlisted                            │
+  ╰────────────────────────────────────────────────────────────────────────────╯
+
+    ⚑ [1] Triage IOC (offline)     IP, URL, domain, hash, JA3, CVE, or URI path
+    ⚑ [2] Triage IOC (--live)      opt-in RDAP / PTR / ASN / DNS / TLS / RPKI
+    ⚑ [3] Threat Hunt / Sweep      extract IOCs from file/text or sweep CIDR/ASN
+    ⚑ [4] Search Intel & KBs       CISA KEV/CVEs, MITRE ATT&CK, or feed catalog
+    ⚑ [5] Cases & Retro-Hunt       manage incident cases, watchlist, and retro-hunt
+    ⚑ [6] Sync threat feeds        download keyless OSINT feeds (all or by group)
+    ⚑ [7] Health, Sources & DB     cache stats, allowlist, custom feeds, doctor
+    ⚑ [8] Offline GeoIP status     check or download MaxMind .mmdb files
+    ⚑ [0] Exit                     quit interactive mode
+
+    ❯ red-team console ready — enter a number, or paste any IOC
+
+  ❯ Choose [0-8] or type any IOC (IP/URL/domain/hash/CVE) to triage: 
+```
+
+Theme controls, all global:
+
+| Control | Effect |
+| --- | --- |
+| `--color` / `--no-color` | Force or strip ANSI colours for one run |
+| `NO_COLOR` (any value), `TERM=dumb` | Disable colour everywhere |
+| Piped / redirected output | Always plain text, byte-identical layout |
+| Real terminal, ≥ 60 columns | Block-letter banner drawn above the header |
+| `--no-color` on a real terminal | Banner stays (it is ASCII art), colours go |
+
+The same chrome applies to `spectre --help`, `triage`, `sync`, `db`, `geo`, `attack` and every other human-facing command; the interactive console re-prints its status panel on every loop, so cache/GeoIP/ATT&CK state is always on screen.
 
 ## Key Features
 
@@ -140,6 +202,70 @@ Colour and box-drawing glyphs appear only on a real terminal — pipes, `NO_COLO
 - **MITRE ATT&CK knowledge base**: the Enterprise STIX bundle is ingested into SQLite (`spectre sync --source mitre_attack`) and queryable offline — `attack search`, `attack show T1486`, `attack group G0016`, with CVE references and technique↔group mappings.
 
 - **Machine-readable output**: `--format json` emits a versioned `spectre.triage.v1` document (single target) or an array (multi-target), and `--fail-on <low|suspicious|malicious>` turns a verdict into a non-zero exit code for CI.
+
+## Usage
+
+`spectre --help` (or `spectre -h`) prints the full capability strip — banner,
+commands, global options, and quick start:
+
+```
+  ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ ▄▄▄▄
+  █    █  █ █    █     ▄█  █  █ █
+  ▄▄▄▄ ▄▄▄▄ ▄▄▄▄ █     ▄█  ▄▄▄▄ ▄▄▄▄
+     █ █    █    █     ▄█  █ ▄  █
+  ▄▄▄▄ █    ▄▄▄▄ ▄▄▄▄  ▄█  █  █ ▄▄▄▄
+  ☠ SPECTRE  v0.1.0   RED TEAM OPS
+  offline-first incident response OSINT triage
+  [0 API KEYS] [NO TELEMETRY] [NO SOCKETS UNLESS --live]
+  ──────────────────────────────────────────────────────────────────────────────────────
+
+  Usage: spectre [global options] <command> [command options]
+
+  ▸ Commands ───────────────────────────────────────────────────────────────────────────
+
+    triage        Correlate IP, URL, domain, hash, JA3, CVE, or file offline (--live to enrich)
+    hunt          Extract, refang, and bulk-triage IOCs from logs/files/stdin
+    sweep         Sweep a CIDR subnet or ASN against the local threat cache
+    email         Offline phishing triage of an .eml file (headers, links, attachments)
+    log           Correlate Zeek TSV/JSON or Suricata eve.json logs offline
+    resolve       Convert URL(s) or hostname(s) to IP address(es)
+    cve           Query CISA KEV & CVE catalog (lookup, search, --ransomware)
+    catalog       Search synced OSINT threat intel feed directories
+    allowlist     Manage known-good allowlist entries (add|remove|list|check)
+    feeds         Manage/import custom & private threat feeds (TXT/CSV/JSON/STIX/MISP)
+    case          Incident case workspaces (new|list|show|add|note|tag|export)
+    watch         Manage watchlist indicators for ongoing retro-hunting
+    retrohunt     Re-evaluate watched IOCs and alert on escalations
+    timeline      Show feed history and verdict/score transitions for an IOC
+    export-rules  Generate Sigma, YARA, Suricata, SPL, KQL, iptables, or nftables rules
+    defang        Defang URLs/domains/IPs safely (companion: `refang`)
+    sync          Fetch keyless/custom feeds into SQLite (--concurrency, --quiet)
+    sources       List available data sources and their sync state
+    doctor        Run offline diagnostics on DB, feeds, GeoIP, and ATT&CK KB
+    serve         Start loopback offline JSON REST API or stdio MCP server (--mcp)
+    db            Inspect or reset the local cache (stats|feeds|reset|path)
+    geo           Manage local MaxMind .mmdb databases (status|import|download)
+    attack        Query the cached MITRE ATT&CK knowledge base
+    interactive   Red-team ops console: guided interactive IR workspace (aliases: tui, menu)
+
+  ▸ Global Options ─────────────────────────────────────────────────────────────────────
+
+    --data-dir DIR      Cache directory (default ./data, env SPECTRE_DATA_DIR)
+    --timeout N         Network timeout in seconds (default 10)
+    --color             Force ANSI colours (or --no-color to disable)
+    -i, --interactive   Launch the red-team ops console
+    -v, --version       Print version
+    -h, --help          Show this help
+
+  ▸ Quick Start ────────────────────────────────────────────────────────────────────────
+
+    $ spectre sync --all              # Download keyless threat feeds once
+    $ spectre triage 1.2.3.4          # Offline triage (zero packets leave your machine)
+    $ spectre triage 8.8.8.8 --live   # Opt into live RDAP / PTR / ASN lookups
+    $ spectre interactive             # Red-team ops console (aliases: tui, menu, -i)
+```
+
+Per-command flags live under [`spectre <command> --help`](#commands).
 
 ## Commands
 
@@ -168,7 +294,7 @@ Colour and box-drawing glyphs appear only on a real terminal — pipes, `NO_COLO
 | `spectre db stats\|feeds\|path\|reset --yes` | Inspect / maintain the local cache (including per-type IOC breakdown) |
 | `spectre geo status\|import\|download` | Manage local MaxMind `.mmdb` files |
 | `spectre attack stats\|search\|show\|group` | Query the cached MITRE ATT&CK knowledge base |
-| `spectre interactive` (aliases: `tui`, `menu`, `-i`) | Guided interactive IR workspace |
+| `spectre interactive` (aliases: `tui`, `menu`, `-i`) | Guided red-team ops console (see [Red Team console](#red-team-console-ui--tui)) |
 
 Global options: `--data-dir DIR` (default `./data`, env `SPECTRE_DATA_DIR`),
 `--timeout N`, `--color` / `--no-color`, `-i`, `-v`, `-h`.
@@ -268,7 +394,7 @@ lib/spectre
 ├── sources/              one class per keyless feed + STIX parser + registry
 ├── store/                SQLite schema, repositories, workspace
 ├── services/             HttpClient (offline guard) · DNS/RDAP/ASN · GeoIp
-├── ui/                   Theme + Renderer (styled output, non-TTY fallback)
+├── ui/                   Theme + Renderer (red-team console chrome, non-TTY fallback)
 ├── triage/               Engine (pipeline) + Scorer (verdicts)
 ├── report/               TextReport (ANSI) · JsonReport (machine readable)
 └── models/               Indicator · Finding · GeoRecord · TriageResult · Verdict
@@ -311,6 +437,8 @@ The suite includes an offline-contract test that stubs `Net::HTTP.start` to rais
 ### Getting Started
 
 - [Quick Start](#quick-start): sync, geolocation, first triage, and pipeline usage
+- [Usage](#usage): the full `spectre --help` output — commands, global options, quick start
+- [Red Team Console](#red-team-console-ui--tui): the red/black ops theme, the interactive TUI, and colour controls
 - [Commands](#commands): every subcommand, global options, and exit codes
 - [Data Sources](#data-sources-all-keyless): the 36 keyless sources and the ATT&CK bundle
 
@@ -322,6 +450,7 @@ The suite includes an offline-contract test that stubs `Net::HTTP.start` to rais
 
 ### Project
 
+- [Technical documentation (`doc/`)](doc/index.html): architecture, triage engine, data &amp; feeds, and full CLI reference as static HTML/CSS
 - [CHANGELOG](CHANGELOG.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [License](LICENSE.txt)
 
 ## License
@@ -332,5 +461,3 @@ licences (MaxMind GeoLite2 / db-ip); Spectre does not redistribute them.
 ## About
 
 Offline-first incident response OSINT triage, in Ruby — no API keys, no sockets unless you ask. | 应急响应 OSINT 初筛工具，离线优先，除非主动要求否则不发一个包。
-
-[johnmelodyme.github.io/spectre/](https://github.com/johnmelodyme/spectre)

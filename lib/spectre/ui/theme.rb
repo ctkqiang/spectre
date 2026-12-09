@@ -5,6 +5,11 @@ require "io/console"
 module Spectre
   module UI
     # Terminal capability detection, ANSI color palette, and Unicode/ASCII glyphs.
+    #
+    # House style is the red-team console: black-on-red ops branding, blood-red
+    # accents for bullets/prompts/section rules. Verdict and status colors stay
+    # semantic (malicious=red, suspicious=yellow, clean=green) so a verdict is
+    # never mistaken for chrome.
     class Theme
       RESET = "\e[0m"
 
@@ -21,8 +26,12 @@ module Spectre
         cyan: "\e[96m",
         white: "\e[97m",
         muted: "\e[90m",
-        brand: "\e[1;96m",
-        accent: "\e[36m",
+        # Red-team console chrome.
+        brand: "\e[1;91m",
+        accent: "\e[91m",
+        hacker: "\e[1;31m",
+        blood: "\e[31m",
+        ops: "\e[1;97;41m",
         bold_red: "\e[1;91m",
         bold_green: "\e[1;92m",
         bold_yellow: "\e[1;93m",
@@ -34,8 +43,8 @@ module Spectre
         pill_low: "\e[1;30;46m",
         pill_clean: "\e[1;30;42m",
         pill_unknown: "\e[1;97;100m",
-        pill_offline: "\e[1;36m",
-        pill_live: "\e[1;95m",
+        pill_offline: "\e[1;31m",
+        pill_live: "\e[1;97;41m",
         pill_ok: "\e[1;92m",
         pill_error: "\e[1;91m",
         pill_warn: "\e[1;93m",
@@ -47,7 +56,9 @@ module Spectre
         h: "─", v: "│", ml: "├", mr: "┤",
         ok: "✔", err: "✖", warn: "▲", info: "●",
         empty: "○", bullet: "▸", eq: "=", live: "◆",
-        bar_full: "█", bar_empty: "░", rule: "─"
+        bar_full: "█", bar_empty: "░", rule: "─",
+        # Red-team ops glyphs.
+        skull: "☠", flag: "⚑", chevron: "❯"
       }.freeze
 
       ASCII_GLYPHS = {
@@ -55,7 +66,9 @@ module Spectre
         h: "-", v: "|", ml: "+", mr: "+",
         ok: "+", err: "x", warn: "!", info: "*",
         empty: "o", bullet: ">", eq: "=", live: "*",
-        bar_full: "#", bar_empty: "-", rule: "-"
+        bar_full: "#", bar_empty: "-", rule: "-",
+        # Red-team ops glyphs (plain-ASCII fallback).
+        skull: "x", flag: "|", chevron: ">"
       }.freeze
 
       VERDICT_STYLES = {

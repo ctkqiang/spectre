@@ -27,12 +27,14 @@ module Spectre
     ANSI = /\e\[[0-9;]*m/
 
     # Named SGR parameters; raw parameter strings pass through unchanged.
+    # `brand` / `accent` / `blood` carry the red-team console chrome.
     PALETTE = {
       bold: "1", dim: "2",
       red: "31", green: "32", yellow: "33", blue: "34",
       magenta: "35", cyan: "36", white: "37",
       bright_black: "90", bright_red: "91", bright_green: "92",
-      bright_yellow: "93", bright_blue: "94", bright_white: "97"
+      bright_yellow: "93", bright_blue: "94", bright_white: "97",
+      brand: "1;91", accent: "91", blood: "31"
     }.freeze
 
     # Verdict pill: bold text on a coloured background.
@@ -127,7 +129,7 @@ module Spectre
         out
       end
 
-      # `── Title ─────…` section rule.
+      # `── Title ─────…` section rule (title in red-team chrome).
       def rule(title = nil, width: DEFAULT_WIDTH, painter: nil)
         p = painter || Painter.new(false)
         return p.call("─" * width, :bright_black) if title.nil?
@@ -135,7 +137,7 @@ module Spectre
         head = "── #{title} "
         rest = width - visible_length(head)
         rest = 0 if rest.negative?
-        p.call(head, :bright_black, :bold) + p.call("─" * rest, :bright_black)
+        p.call(head, :bright_red, :bold) + p.call("─" * rest, :bright_black)
       end
 
       # Dim, key-aligned rows: `key   value`.
@@ -195,7 +197,7 @@ module Spectre
           rest = w - 2 - visible_length(label)
           rest = 0 if rest.negative?
           p.call("╭", :bright_black) +
-            p.call(label, :bright_black, :bold) +
+            p.call(label, :bright_red, :bold) +
             p.call("─" * rest, :bright_black) +
             p.call("╮", :bright_black)
         else

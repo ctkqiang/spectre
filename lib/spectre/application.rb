@@ -61,7 +61,7 @@ module Spectre
         ["db",           "Inspect or reset the local cache (stats|feeds|reset|path)"],
         ["geo",          "Manage local MaxMind .mmdb databases (status|import|download)"],
         ["attack",       "Query the cached MITRE ATT&CK knowledge base"],
-        ["interactive",  "Launch guided interactive IR workspace (aliases: tui, menu)"]
+        ["interactive",  "Red-team ops console: guided interactive IR workspace (aliases: tui, menu)"]
       ].freeze
 
       attr_reader :argv, :stdout, :stderr, :stdin
@@ -156,13 +156,13 @@ module Spectre
         out << ""
         out << "  #{theme.paint('Usage:', :bold_white)} #{theme.paint('spectre', :brand)} " \
                "#{theme.paint('[global options]', :muted)} " \
-               "#{theme.paint('<command>', :bold_cyan)} " \
+               "#{theme.paint('<command>', :bold_red)} " \
                "#{theme.paint('[command options]', :muted)}"
         out << ""
         out << ui.section("Commands")
         out << ""
         HELP_COMMANDS.each do |cmd, desc|
-          out << "    #{theme.paint(ui.pad_right(cmd, 13), :bold_cyan)} #{desc}"
+          out << "    #{theme.paint(ui.pad_right(cmd, 13), :bold_red)} #{desc}"
         end
 
         out << ""
@@ -172,7 +172,7 @@ module Spectre
           ["--data-dir DIR",  "Cache directory (default ./data, env SPECTRE_DATA_DIR)"],
           ["--timeout N",     "Network timeout in seconds (default #{Config::DEFAULT_TIMEOUT})"],
           ["--color",         "Force ANSI colours (or --no-color to disable)"],
-          ["-i, --interactive", "Launch guided interactive mode"],
+          ["-i, --interactive", "Launch the red-team ops console"],
           ["-v, --version",   "Print version"],
           ["-h, --help",      "Show this help"]
         ].each do |flag, desc|
@@ -186,7 +186,7 @@ module Spectre
           ["spectre sync --all",          "Download keyless threat feeds once"],
           ["spectre triage 1.2.3.4",      "Offline triage (zero packets leave your machine)"],
           ["spectre triage 8.8.8.8 --live", "Opt into live RDAP / PTR / ASN lookups"],
-          ["spectre interactive",         "Use the guided interactive menu"]
+          ["spectre interactive",         "Red-team ops console (aliases: tui, menu, -i)"]
         ].each do |example, desc|
           out << "    #{theme.paint('$', :muted)} #{theme.paint(ui.pad_right(example, 31), :bold_white)} " \
                  "#{theme.paint("# #{desc}", :muted)}"

@@ -2,7 +2,8 @@
 
 module Spectre
   module Commands
-    # `spectre interactive` (aliases: `tui`, `menu`) — guided interactive IR workspace.
+    # `spectre interactive` (aliases: `tui`, `menu`) — guided interactive IR
+    # workspace, dressed as a red-team ops console.
     class Interactive < Base
       MENU_ITEMS = [
         ["1", "Triage IOC (offline)",   "IP, URL, domain, hash, JA3, CVE, or URI path"],
@@ -19,6 +20,10 @@ module Spectre
       def run(_argv = [])
         say("")
         say(ui.brand_header)
+        say("")
+        say("  #{theme.paint(theme.glyph(:flag), :accent)} " \
+            "#{theme.paint('RED TEAM OPS', :hacker)} " \
+            "#{theme.paint('— offline by default; no packet leaves this box unless you pass --live.', :muted)}")
 
         loop do
           render_menu
@@ -29,7 +34,7 @@ module Spectre
         end
 
         say("")
-        say("  #{theme.paint('Goodbye.', :muted)}")
+        say("  #{theme.paint(theme.glyph(:skull), :accent)} #{theme.paint('Goodbye.', :muted)}")
         0
       rescue Interrupt
         say("")
@@ -45,16 +50,20 @@ module Spectre
         status_lines = build_status_lines
         say("")
         say(ui.panel(status_lines,
-                     title: theme.paint("INTERACTIVE MODE", :brand),
+                     title: theme.paint("RED TEAM // INTERACTIVE MODE", :brand),
                      right_title: ui.mode_badge(:offline),
                      border_style: :accent))
         say("")
 
         MENU_ITEMS.each do |num, title, desc|
-          key = theme.paint("[#{num}]", num == "0" ? :muted : :bold_cyan)
+          marker = theme.paint(theme.glyph(:flag), num == "0" ? :muted : :accent)
+          key = theme.paint("[#{num}]", num == "0" ? :muted : :bold_red)
           label = theme.paint(ui.pad_right(title, 24), num == "0" ? :muted : :bold_white)
-          say("    #{key} #{label} #{theme.paint(desc, :muted)}")
+          say("    #{marker} #{key} #{label} #{theme.paint(desc, :muted)}")
         end
+        say("")
+        say("    #{theme.paint(theme.glyph(:chevron), :accent)} " \
+            "#{theme.paint('red-team console ready — enter a number, or paste any IOC', :muted)}")
         say("")
       end
 
@@ -229,7 +238,7 @@ module Spectre
       end
 
       def prompt(label)
-        arrow = theme.paint(theme.glyph(:bullet), :accent)
+        arrow = theme.paint(theme.glyph(:chevron), :accent)
         stdout.print("  #{arrow} #{theme.paint(label, :bold_white)}: ")
         stdout.flush
         line = stdin.gets
